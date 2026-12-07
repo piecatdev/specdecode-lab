@@ -1,0 +1,91 @@
+"""Serial shadow of a speculative round, with cache-state comparison.
+
+The serial branch is authoritative. A block branch starts from a deep copy of
+the same cache and exists only to locate numerical differences. This is a
+correctness/cost control, not an accelerated decoding mode.
+"""
+
+import copy
+import time
+
+import mlx.core as mx
+from mlx_lm.models.cache import trim_prompt_cache
+
+from .numerical import stock_greedy
+from .policy import accepted_prefix
+
+
+def _active_cache_difference(serial_cache, block_cache, start):
+    """Compare newly committed K/V positions, excluding allocated unused tails."""
+    if start is None:
+        return None
+    maximum = 0.0
+    for serial, block in zip(serial_cache, block_cache, strict=True):
+        if not all(hasattr(c, name) for c in (serial, block) for name in ("keys", "values", "offset")):
+            return None
+        if serial.offset != block.offset:
+            return {"exact": False, "max_abs": None, "offset_mismatch": True}
+        for name in ("keys", "values"):
+            a = getattr(serial, name)[..., start:serial.offset, :]
+            b = getattr(block, name)[..., start:block.offset, :]
+            if a.shape != b.shape:
+                return {"exact": False, "max_abs": None, "offset_mismatch": True}
+            delta = float(mx.max(mx.abs(a.astype(mx.float32) - b.astype(mx.float32))).item())
+            maximum = max(maximum, delta)
+    return {"exact": maximum == 0.0, "max_abs": maximum, "offset_mismatch": False}
+
+
+def verify_with_serial_shadow(model, cache, pending, draft):
+    """Return the serial token decision and diagnostic differences.
+
+    `cache` is changed only by serial target steps. A correction/bonus token
+    remains pending, so the resulting cache contains pending + accepted draft
+    positions, exactly as an ordinary serial decoder would at this boundary.
+    """
+    start = time.perf_counter()
+    before = getattr(cache[0], "offset", None)
+    if draft:
+        block_cache = copy.deepcopy(cache)
+        block_predictions = stock_greedy(
+            model(mx.array([pending] + draft)[None], cache=block_cache)[0]
+        ).tolist()
+        block_accepted = accepted_prefix(draft, block_predictions)
+        block_seconds = time.perf_counter() - start
+    else:
+        block_cache = None
+        block_predictions = []
+        block_accepted = None
+        block_seconds = 0.0
+
+    serial_predictions = []
+    accepted = 0
+    for index, token in enumerate([pending] + draft):
+        prediction = int(stock_greedy(model(mx.array([[token]]), cache=cache)[:, -1, :]).item())
+        serial_predictions.append(prediction)
+        if index < len(draft) and prediction == draft[index]:
+            accepted += 1
+        else:
+            break
+    emitted = draft[:accepted] + [serial_predictions[-1]]
+
+    first_decision_difference = None
+    cache_difference = None
+    if block_cache is not None:
+        first_decision_difference = next(
+            (i for i, (a, b) in enumerate(zip(block_predictions, serial_predictions)) if a != b), None
+        )
+        # Match the serial cache's committed length before comparing K/V.
+        rejected = len(draft) - accepted
+        if rejected and trim_prompt_cache(block_cache, rejected) != rejected:
+            raise RuntimeError("Block cache could not be trimmed for shadow comparison")
+        cache_difference = _active_cache_difference(cache, block_cache, before)
+
+    return {
+        "accepted": accepted, "emitted": emitted,
+        "block_accepted": block_accepted,
+        "first_decision_difference": first_decision_difference,
+        "cache_difference": cache_difference,
+        "block_seconds": block_seconds,
+        "shadow_seconds": time.perf_counter() - start,
+        "audited": bool(draft),
+    }

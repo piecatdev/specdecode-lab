@@ -7,24 +7,16 @@ import time
 import mlx.core as mx
 from mlx_lm.generate import generate_step, generation_stream
 from mlx_lm.models.cache import make_prompt_cache, trim_prompt_cache, can_trim_prompt_cache
+from .numerical import stock_greedy
 from .policy import Lookup, CostController, AcceptanceController, accepted_prefix
-
-
-def stock_greedy(logits):
-    """Use the pinned MLX-LM greedy path, including log-prob normalization.
-
-    `generate_step` subtracts logsumexp before its greedy sampler. In finite
-    precision that subtraction can change a tie or near-tie decision.
-    The last axis is vocabulary; leading axes may contain block positions.
-    """
-    logprobs = logits - mx.logsumexp(logits, axis=-1, keepdims=True)
-    return mx.argmax(logprobs, axis=-1)
+from .shadow import verify_with_serial_shadow
 
 
 def run(model, prompt, eos_ids, max_tokens, mode):
     if max_tokens < 1 or not prompt:
         raise ValueError('Nonempty prompt and positive max_tokens required')
-    if mode not in ('stock', 'plain', 'fixed2', 'fixed4', 'fixed8', 'adaptive', 'conservative', 'heuristic'):
+    fixed_width = {'fixed2': 2, 'fixed4': 4, 'fixed8': 8, 'fixed8_shadow': 8}
+    if mode not in ('stock', 'plain', 'adaptive', 'conservative', 'heuristic', *fixed_width):
         raise ValueError(mode)
     mx.synchronize()
     mx.synchronize(generation_stream)
@@ -66,22 +58,28 @@ def run(model, prompt, eos_ids, max_tokens, mode):
                 step_start = time.perf_counter()
                 wait_before = getattr(controller,'wait',0)
                 samples_before = getattr(controller,'samples',0)
-                wanted = controller.choose() if controlled else (int(mode[5:]) if mode.startswith('fixed') else 0)
-                reason = ('heuristic' if mode == 'heuristic' else 'fixed' if mode.startswith('fixed') else 'plain' if mode == 'plain' else 'warmup' if samples_before < 4 else 'cooldown' if wait_before else 'probe' if controller.wait else 'explore' if wanted not in controller.costs else 'exploit')
+                wanted = controller.choose() if controlled else fixed_width.get(mode, 0)
+                reason = ('shadow' if mode == 'fixed8_shadow' else 'heuristic' if mode == 'heuristic' else 'fixed' if mode in fixed_width else 'plain' if mode == 'plain' else 'warmup' if samples_before < 4 else 'cooldown' if wait_before else 'probe' if controller.wait else 'explore' if wanted not in controller.costs else 'exploit')
                 # Leave space for the correction/bonus token.
                 wanted = min(wanted, max_tokens - len(out) - 1)
                 chosen = time.perf_counter()
                 draft = lookup.propose(wanted) if wanted else []
                 proposed = time.perf_counter()
-                predictions = stock_greedy(model(mx.array([out[-1]] + draft)[None], cache=cache)[0]).tolist()
+                shadow = None
+                if mode == 'fixed8_shadow':
+                    shadow = verify_with_serial_shadow(model, cache, out[-1], draft)
+                    accepted, emitted = shadow['accepted'], shadow['emitted']
+                else:
+                    predictions = stock_greedy(model(mx.array([out[-1]] + draft)[None], cache=cache)[0]).tolist()
+                    accepted = accepted_prefix(draft, predictions)
+                    emitted = draft[:accepted] + [predictions[accepted]]
                 verified = time.perf_counter()
-                accepted = accepted_prefix(draft, predictions)
-                emitted = draft[:accepted] + [predictions[accepted]]
                 # Cache contains old pending token and every proposal. Keep old
                 # pending + accepted; correction/bonus remains pending next round.
-                rejected = len(draft) - accepted
-                if rejected:
-                    assert trim_prompt_cache(cache, rejected) == rejected
+                if shadow is None:
+                    rejected = len(draft) - accepted
+                    if rejected:
+                        assert trim_prompt_cache(cache, rejected) == rejected
                 for i, t in enumerate(emitted):
                     if t in eos_ids:
                         emitted = emitted[:i+1]
@@ -93,7 +91,18 @@ def run(model, prompt, eos_ids, max_tokens, mode):
                 observe_start = time.perf_counter()
                 if controlled:
                     controller.observe(len(draft), accepted, elapsed)
-                trace.append({'reason':reason, 'lookup_seconds':proposed-chosen, 'verify_seconds':verified-proposed, 'controller_seconds':chosen-step_start+time.perf_counter()-observe_start, 'output_start':len(out)-len(emitted), 'policy_wait':getattr(controller,'wait',0), 'requested': wanted, 'drafted': len(draft), 'accepted': accepted, 'emitted': len(emitted), 'seconds': elapsed})
+                record = {'reason':reason, 'lookup_seconds':proposed-chosen, 'verify_seconds':verified-proposed, 'controller_seconds':chosen-step_start+time.perf_counter()-observe_start, 'output_start':len(out)-len(emitted), 'policy_wait':getattr(controller,'wait',0), 'requested': wanted, 'drafted': len(draft), 'accepted': accepted, 'emitted': len(emitted), 'seconds': elapsed}
+                if shadow is not None:
+                    difference = shadow['cache_difference']
+                    record.update(shadow_audited=shadow['audited'],
+                                  shadow_block_accepted=shadow['block_accepted'],
+                                  shadow_first_decision_difference=shadow['first_decision_difference'],
+                                  shadow_cache_exact=None if difference is None else difference['exact'],
+                                  shadow_cache_max_abs=None if difference is None else difference['max_abs'],
+                                  shadow_cache_offset_mismatch=None if difference is None else difference['offset_mismatch'],
+                                  shadow_block_seconds=shadow['block_seconds'],
+                                  shadow_seconds=shadow['shadow_seconds'])
+                trace.append(record)
     # Include queued work in wall time, including stock's one-token lookahead.
     mx.synchronize(generation_stream)
     mx.synchronize()

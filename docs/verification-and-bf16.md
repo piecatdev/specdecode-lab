@@ -2,6 +2,40 @@
 
 This work follows the frozen V2 evaluation. It changes `specdecode/engine.py` and therefore **does not retroactively change any V1/V2 result**. The V2 evaluation selection lock deliberately rejects the new engine hash. Reproduce historical V2 with its captured `results/v2/evaluation/source/` snapshot; make a fresh development selection and independent evaluation set for any new performance claim.
 
+## Final objective
+
+Build a **native-BF16, parallel block verifier on Apple Silicon** that yields the same greedy tokens and committed KV-cache state as the serial stock generator on a broad, independent evaluation suite, while reducing full-request wall time against **native BF16 stock**. The outcome must be measured on multiple workload categories and, ideally, a second model. Exact observed parity on finite tests is an empirical claim; universal bitwise equivalence requires a separately justified numerical invariant. FP32 speedups, matching final text alone, or a cache that is already different do not meet this goal.
+
+The immediate engineering milestone is a *shadow verifier*: start block and serial verification from the same cache, keep the serial result as the reference, and record the first decision or cache-state disagreement. This mode is deliberately expensive. It supplies a serial-equivalent correctness control and a measured cost ceiling for fixing numerical divergence. Once the first divergent operation is localized, a targeted shape-stable parallel path can replace the expensive replay. A heuristic margin gate alone cannot certify cache equivalence.
+
+### Implemented shadow control
+
+`fixed8_shadow` is now an opt-in experimental mode in `specdecode/engine.py`. For every nonempty proposal, it clones the current serial cache, computes the ordinary block verification on the clone, and separately verifies the same candidate tokens **one at a time** on the authoritative cache. It commits only the serial tokens and retains only the serial cache. After aligning the committed lengths, it compares the newly committed K/V positions at every layer. The trace distinguishes first token-decision disagreement, cache disagreement, and the extra block/shadow time. A lookup miss takes one serial ordinary step without an unnecessary clone.
+
+This gives a serial-equivalent *custom-loop* reference by construction, conditional on the same initial state and sampler path. Stock MLX-LM parity still requires measurement because its scheduling and kernels can differ. The shadow's extra block computation makes it a correctness and cost diagnostic, **not a speedup**. A block can match every emitted token and still have different K/V values; the latter is counted separately.
+
+Run the diagnostic on the historical V1 prompts only as an exploratory test; they have already been observed and cannot serve as a new held-out evaluation:
+
+```bash
+HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benchmark.py \
+  --split evaluation --dtype native --max-tokens 96 --repeats 3 \
+  --modes stock plain fixed8 fixed8_shadow \
+  --output results/bf16-diagnostics/shadow-01
+.venv/bin/python scripts/report_shadow.py results/bf16-diagnostics/shadow-01
+```
+
+The next substantive optimization must make the block branch's **committed cache** numerically compatible with the serial branch without always running that serial branch. Its correctness gate is both token decisions and active K/V state, followed by full-output parity and end-to-end BF16 timing. A token-only margin check is insufficient.
+
+For the first divergent offset, the Qwen2-specific [layer tracer](../scripts/trace_bf16_layers.py) compares hidden activations and newly written K/V at every transformer layer. It first verifies that its instrumented block and serial forwards give exactly the same logits as normal model calls at those shapes; if instrumentation changes either result, it raises an error rather than attributing a layer. Run it at a measured mismatch offset, for example:
+
+```bash
+HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/trace_bf16_layers.py \
+  --id open_1 --offset 32 --width 8 \
+  --output results/bf16-diagnostics/layers-open1-offset32.json
+```
+
+The offset above is an example, not a confirmed first mismatch under the changed engine. Select the actual offset from `diagnostic.json` or `shadow-summary.json` and the raw trace. The tracer supports only the unsharded pinned Qwen2 architecture; it does not generalize to other model families without an architecture-specific forward adapter.
+
 ## 1. What the existing V2 traces say
 
 [`verification-costs.md`](../results/analysis-v2/verification-costs.md) groups the 240 archived evaluation rows by **actual** verified proposal length. It reports observed median verification and round times, accepted/proposed counts, emitted tokens per round, and verifier time per emitted token. Rebuild it without a GPU:

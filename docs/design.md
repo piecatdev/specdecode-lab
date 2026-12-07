@@ -67,6 +67,8 @@ The baseline is the installed, pinned `mlx_lm.generate.generate_step`, including
 
 The custom plain loop exposes implementation overhead independently of speculation. The historical V1/V2 engine took argmax directly on logits whereas stock MLX-LM takes argmax after log-probability normalization; finite-precision normalization can change ties. The current engine now applies the pinned stock normalization before argmax. Historical results retain their captured source, and the changed engine has no new GPU parity or timing result yet. The earlier teacher-forced shape probe used direct argmax in both branches; the [new BF16 diagnostic](verification-and-bf16.md) compares both direct and normalized decisions. No custom kernel, target fine-tuning, KV quantization, cross-request prefix reuse, logit processing, or sampling is used.
 
+The optional `fixed8_shadow` control performs a parallel block forward on a cloned cache and an authoritative serial verification on the original cache. It compares block decisions and newly committed K/V values, then emits only serial decisions. It is intentionally slower and is not included in the frozen V2 comparison. Its purpose is to make the numerical gap visible and to measure the cost ceiling of serial replay before designing a shape-stable parallel fix.
+
 ## Benchmark interpretation
 
 The authored suite is diagnostic, not a quality benchmark such as MMLU or HumanEval. It contains two calibration prompts and ten evaluation prompts: two each for copying, code editing, extraction, open generation, and reasoning. The evaluation split was constructed before the pilot results. Policy constants were fixed before measurement and were not tuned on evaluation prompts.
