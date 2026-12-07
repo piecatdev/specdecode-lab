@@ -1,0 +1,122 @@
+{
+  "rows": 180,
+  "complete": true,
+  "source_hashes_match": true,
+  "parity_failures": 21,
+  "failed_cases": [
+    [
+      "open_1",
+      0,
+      "fixed4"
+    ],
+    [
+      "open_1",
+      0,
+      "fixed8"
+    ],
+    [
+      "open_1",
+      0,
+      "fixed2"
+    ],
+    [
+      "open_1",
+      2,
+      "fixed2"
+    ],
+    [
+      "open_1",
+      2,
+      "fixed8"
+    ],
+    [
+      "open_1",
+      2,
+      "fixed4"
+    ],
+    [
+      "open_0",
+      2,
+      "fixed8"
+    ],
+    [
+      "open_0",
+      2,
+      "fixed2"
+    ],
+    [
+      "open_0",
+      2,
+      "fixed4"
+    ],
+    [
+      "reason_1",
+      0,
+      "adaptive"
+    ],
+    [
+      "open_0",
+      0,
+      "fixed2"
+    ],
+    [
+      "open_0",
+      0,
+      "fixed4"
+    ],
+    [
+      "open_0",
+      0,
+      "fixed8"
+    ],
+    [
+      "open_1",
+      1,
+      "fixed2"
+    ],
+    [
+      "open_1",
+      1,
+      "fixed4"
+    ],
+    [
+      "open_1",
+      1,
+      "fixed8"
+    ],
+    [
+      "open_0",
+      1,
+      "fixed8"
+    ],
+    [
+      "open_0",
+      1,
+      "fixed4"
+    ],
+    [
+      "open_0",
+      1,
+      "fixed2"
+    ],
+    [
+      "reason_1",
+      2,
+      "adaptive"
+    ],
+    [
+      "reason_1",
+      1,
+      "adaptive"
+    ]
+  ],
+  "stock_repeat_consistent": true,
+  "repeat_consistent_by_mode": {
+    "stock": true,
+    "plain": true,
+    "fixed2": true,
+    "fixed4": true,
+    "fixed8": true,
+    "adaptive": true
+  }
+}

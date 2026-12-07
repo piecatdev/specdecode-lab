@@ -1,0 +1,158 @@
+{
+  "modes": [
+    {
+      "mode": "stock",
+      "tokens_per_second": 19.1783499854486,
+      "ratio": 1.0,
+      "low": 1.0,
+      "high": 1.0,
+      "prompts": 12,
+      "paired_runs": 60,
+      "parity": true,
+      "parity_pass": 60,
+      "runs": 60
+    },
+    {
+      "mode": "fixed8",
+      "tokens_per_second": 29.50867502635726,
+      "ratio": 1.5386451414614237,
+      "low": 1.3087017115346722,
+      "high": 2.005094154922546,
+      "prompts": 12,
+      "paired_runs": 60,
+      "parity": true,
+      "parity_pass": 60,
+      "runs": 60
+    },
+    {
+      "mode": "adaptive",
+      "tokens_per_second": 29.048023264589666,
+      "ratio": 1.5146257778500023,
+      "low": 1.2896116044191495,
+      "high": 1.9543343900980625,
+      "prompts": 12,
+      "paired_runs": 60,
+      "parity": true,
+      "parity_pass": 60,
+      "runs": 60
+    },
+    {
+      "mode": "heuristic",
+      "tokens_per_second": 28.070649867119073,
+      "ratio": 1.4636634480243307,
+      "low": 1.262142947193719,
+      "high": 1.9059163812253566,
+      "prompts": 12,
+      "paired_runs": 60,
+      "parity": true,
+      "parity_pass": 60,
+      "runs": 60
+    }
+  ],
+  "adaptive_fixed": {
+    "all": {
+      "ratio": 0.9843892766667384,
+      "low": 0.9519358002067158,
+      "high": 1.0113551213118335,
+      "prompts": 12,
+      "paired_runs": 60,
+      "parity": true
+    },
+    "clean": {
+      "ratio": 0.9835798799440484,
+      "low": 0.9486911801955611,
+      "high": 1.0081860280306372,
+      "prompts": 12,
+      "paired_runs": 47,
+      "parity": true
+    }
+  },
+  "diagnostics": {
+    "stock": {
+      "lookup_seconds": 0,
+      "controller_seconds": 0,
+      "exploration_probe_round_seconds": 0,
+      "cooldown_rounds": 0,
+      "lookup_misses": 0,
+      "drafted": 0,
+      "accepted": 0,
+      "reasons": {}
+    },
+    "fixed8": {
+      "lookup_seconds": 0.0372042974922806,
+      "controller_seconds": 0.03577812702860683,
+      "exploration_probe_round_seconds": 0,
+      "cooldown_rounds": 0,
+      "lookup_misses": 6235,
+      "drafted": 12510,
+      "accepted": 5040,
+      "reasons": {
+        "fixed": 7825
+      }
+    },
+    "adaptive": {
+      "lookup_seconds": 0.030434666550718248,
+      "controller_seconds": 0.12349537701811641,
+      "exploration_probe_round_seconds": 11.449987589730881,
+      "cooldown_rounds": 469,
+      "lookup_misses": 5711,
+      "drafted": 10627,
+      "accepted": 4847,
+      "reasons": {
+        "warmup": 240,
+        "explore": 705,
+        "exploit": 6541,
+        "probe": 63,
+        "cooldown": 469
+      }
+    },
+    "heuristic": {
+      "lookup_seconds": 0.04172491002827883,
+      "controller_seconds": 0.027777391369454563,
+      "exploration_probe_round_seconds": 0,
+      "cooldown_rounds": 0,
+      "lookup_misses": 6235,
+      "drafted": 7255,
+      "accepted": 4725,
+      "reasons": {
+        "heuristic": 8130
+      }
+    }
+  },
+  "phase_compliance": [
+    {
+      "id": "phase_copy_first_evaluation_1",
+      "markers_order_pass": 5,
+      "exact_copy_pass": 5,
+      "original_low_overlap_pass": 5,
+      "contract_pass": 5,
+      "runs": 5
+    },
+    {
+      "id": "phase_copy_first_evaluation_2",
+      "markers_order_pass": 5,
+      "exact_copy_pass": 5,
+      "original_low_overlap_pass": 5,
+      "contract_pass": 5,
+      "runs": 5
+    },
+    {
+      "id": "phase_open_first_evaluation_1",
+      "markers_order_pass": 5,
+      "exact_copy_pass": 0,
+      "original_low_overlap_pass": 5,
+      "contract_pass": 5,
+      "runs": 5
+    },
+    {
+      "id": "phase_open_first_evaluation_2",
+      "markers_order_pass": 5,
+      "exact_copy_pass": 5,
+      "original_low_overlap_pass": 5,
+      "contract_pass": 5,
+      "runs": 5
+    }
+  ],
+  "clean_blocks": 47,
+  "total_blocks": 60
+}

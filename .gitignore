@@ -1,0 +1,11 @@
+.venv/
+.cache/
+models/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+docs/figures/candidates/
+results/verification-profiles/
+results/bf16-diagnostics/
+.repo/

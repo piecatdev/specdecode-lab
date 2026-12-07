@@ -1,0 +1,33 @@
+{
+  "inference_source": "results/v2/phase-preflight.json",
+  "suite_sha256": "4b189e32c52d91883b7d07bb260907c2ca4b5c235e5092ff3acde8accf6a7503",
+  "checks": [
+    {
+      "id": "phase_copy_first_development_0",
+      "ordered_markers": true,
+      "exact_copy": true,
+      "original_words": 313,
+      "copy_words": 79,
+      "copy_source_5gram_overlap": 1.0,
+      "copy_high_overlap": true,
+      "original_source_5gram_overlap": 0.0,
+      "original_low_overlap": true,
+      "strict_instruction_pass": true,
+      "phase_contract_pass": true
+    },
+    {
+      "id": "phase_open_first_development_0",
+      "ordered_markers": true,
+      "exact_copy": false,
+      "original_words": 83,
+      "copy_words": 62,
+      "copy_source_5gram_overlap": 0.6724137931034483,
+      "copy_high_overlap": true,
+      "original_source_5gram_overlap": 0.0,
+      "original_low_overlap": true,
+      "strict_instruction_pass": false,
+      "phase_contract_pass": true
+    }
+  ],
+  "interpretation": "Operational lexical contrast, not strict verbatim-instruction compliance; bare headings accepted"
+}

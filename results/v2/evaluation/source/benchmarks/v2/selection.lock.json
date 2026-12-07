@@ -1,0 +1,59 @@
+{
+  "development_path": "results/v2/development",
+  "development_raw_sha256": "107ee046ac7c2526c8f8e06801f5f5ee1aea1b796d92046f31871b5d45ea7a3a",
+  "protocol_sha256": "8c3e23fb0317df09d1454a13ebe1122725f31e91b0883a2cbef6e96cd956689d",
+  "suite_sha256": "4b189e32c52d91883b7d07bb260907c2ca4b5c235e5092ff3acde8accf6a7503",
+  "fixed_mode": "fixed8",
+  "adaptive_mode": "adaptive",
+  "fixed_development_parity_pass": true,
+  "adaptive_development_parity_pass": true,
+  "frozen_sources": {
+    "specdecode/engine.py": "6a29b1b888e41d5da7d67d6b8fde67ae2ffcd319936c14c766361f7df58836c1",
+    "specdecode/policy.py": "068f3f32c75a965985eeaa6b217730b8314855557067db9f65ce1d67f70aa655",
+    "specdecode/telemetry.py": "8594893179cd1163ceb4a8f567c2e726e1f24ac47b0bbacf780ca4610b51bd67",
+    "scripts/benchmark_v2.py": "ff27234cc61f9b652d530ac95a78bd565f169b0ce86afd0c0c5e0ce42f66d42d"
+  },
+  "scores": {
+    "stock": {
+      "sum_median_seconds": 62.37535937491339,
+      "parity": true,
+      "runs": 12
+    },
+    "plain": {
+      "sum_median_seconds": 62.23456226993585,
+      "parity": true,
+      "runs": 12
+    },
+    "fixed2": {
+      "sum_median_seconds": 41.48724987497553,
+      "parity": true,
+      "runs": 12
+    },
+    "fixed4": {
+      "sum_median_seconds": 37.105043500021566,
+      "parity": true,
+      "runs": 12
+    },
+    "fixed8": {
+      "sum_median_seconds": 34.282477916101925,
+      "parity": true,
+      "runs": 12
+    },
+    "adaptive": {
+      "sum_median_seconds": 35.716846437891945,
+      "parity": true,
+      "runs": 12
+    },
+    "conservative": {
+      "sum_median_seconds": 36.61012033361476,
+      "parity": true,
+      "runs": 12
+    },
+    "heuristic": {
+      "sum_median_seconds": 36.11040762561606,
+      "parity": true,
+      "runs": 12
+    }
+  },
+  "rule": "Among parity-passing fixed2/4/8 and separately adaptive/conservative, minimize sum of per-prompt median development elapsed times. If no candidate in a family passes, mark selection exploratory and choose fastest without claiming preservation."
+}

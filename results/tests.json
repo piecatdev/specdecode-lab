@@ -1,0 +1,11 @@
+{
+  "command": ".venv/bin/python -m pytest -q",
+  "observed_result": "21 passed in 0.80s",
+  "execution": "Local Metal, outside restricted sandbox",
+  "source_sha256": {
+    "tests/test_engine.py": "eb4a270b0d79448dcc1f611fe6ec93b462e83be0faa7b06558424a99410b99e6",
+    "tests/test_policy.py": "f3779298f526c9cae9f36ab9ed4ae8c6d0f7d89bcccfcf7b265fa859a9c57822",
+    "specdecode/engine.py": "b51f6a860d7fbb2691a8d6341a55a168db1ffaf909e6523333ffb5dad4aa8d33",
+    "specdecode/policy.py": "d72a04ace45c5a1387ae2c6fe529b6c55043f83c7d0370b412d3433d73a818cb"
+  }
+}

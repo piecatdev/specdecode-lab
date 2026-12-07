@@ -1,0 +1,16 @@
+{
+  "rows": 180,
+  "complete": true,
+  "source_hashes_match": true,
+  "parity_failures": 0,
+  "failed_cases": [],
+  "stock_repeat_consistent": true,
+  "repeat_consistent_by_mode": {
+    "stock": true,
+    "plain": true,
+    "fixed2": true,
+    "fixed4": true,
+    "fixed8": true,
+    "adaptive": true
+  }
+}

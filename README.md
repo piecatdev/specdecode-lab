@@ -1,0 +1,113 @@
+# SpecDecode Lab
+
+### When does prompt-lookup speculative decoding actually pay off?
+
+An empirical ML systems study on Apple Silicon · Qwen2.5-1.5B-Instruct · MLX-LM · greedy decoding
+
+> **Abstract.** Prompt lookup proposes token sequences already present in the input or generated context; a target model verifies several proposals in one forward pass. We implemented a greedy verifier with cache rollback and compared a fixed lookup length, a cost-aware online controller, and an acceptance heuristic against stock MLX-LM. On a held-out, public-data-derived evaluation suite, fixed-8 achieves **29.51 tokens/s versus 19.18** for stock (**1.539×**); the controller achieves **29.05 tokens/s** (**1.515×**). Each speculative method matches the stock token IDs in **60/60 same-precision FP32 runs**. The predeclared test of controller superiority over fixed-8 fails: their throughput ratio is **0.984×**, with a paired hierarchical 95% bootstrap interval of **[0.952, 1.011]**. The gain is concentrated in reusable text, and observed parity does not establish universal numerical equivalence.
+
+![Before and after: 134.5 versus 87.4 seconds of summed median request time for the same 2,579 output tokens](docs/figures/v2-overview.svg)
+
+*Figure 1 — Before/after on the V2 evaluation, 12 prompts × 5 repeats. Bars sum the 12 per-prompt median full request times for identical 2,579-token outputs: 134.5 s for stock and 87.4 s for fixed-8, a 35% reduction. These are summed medians, not one continuous run. All 60 paired blocks, including flagged blocks, remain in the primary analysis. [Raw summary](results/v2/evaluation/summary.md).*
+
+## Research question and hypothesis
+
+Autoregressive generation normally invokes the target for each next token. If upcoming text repeats a passage already seen, prompt lookup can cheaply propose several tokens and ask the same target to verify them together. A long proposal can save target invocations when accepted and waste verification work when reuse is low. We ask two distinct questions:
+
+1. **Does prompt lookup reduce full generation time on this workload mixture while preserving observed tokens?**
+2. **Does an online cost controller improve on a simpler fixed proposal length?**
+
+The experiment is a local latency study, not a production serving or task-accuracy benchmark. Prompt lookup and adaptive draft lengths are prior art; the contribution here is an auditable MLX implementation and a comparison that retains negative cases. [Design and cache invariant](docs/design.md) · [Related work](docs/related-work.md).
+
+## Method
+
+The target is the pinned original **Qwen2.5-1.5B-Instruct** checkpoint, loaded with its original weight values into **FP32** computation. Greedy generation runs at batch size one on an Apple **M3 Pro, 36 GiB**. The reference is the installed stock `mlx_lm.generate.generate_step`, including its asynchronous behavior. The custom engine finds previously observed token spans, verifies proposals with the target, commits the matching prefix and the target correction or bonus token, and trims uncommitted KV-cache positions. It does not train, quantize, or replace the target.
+
+| Evaluated method | Decision rule |
+|---|---|
+| Stock MLX-LM | Library generator; reference token sequence and timing |
+| Fixed-8 lookup | Propose up to eight reusable tokens at each eligible step |
+| Cost-adaptive lookup | Estimate committed tokens per observed round second for lengths 2, 4, and 8; use ordinary steps and recovery probes when speculation looks unprofitable |
+| Acceptance heuristic | Choose proposals using acceptance behavior without the same measured-cost objective |
+
+Development and evaluation use disjoint source IDs from pinned Dolly and HumanEval records, adapted into extraction, summarization, open generation, code editing, and requests that switch between high- and low-reuse sections. **Six development prompts** select the fixed length and controller variant; **twelve evaluation prompts** are held out. These are diagnostic requests, **not official Dolly or HumanEval scores**. [Dataset attribution](benchmarks/v2/NOTICE.md) · [Frozen selection](benchmarks/v2/selection.lock.json) · [Full V2 protocol](docs/v2-protocol.md).
+
+Each evaluation prompt is run five times with balanced method order and per-prompt warmups. Timing includes prefill, generation, and synchronization of both MLX streams; it excludes model loading, tokenization, telemetry, readiness waits, and cooldown. Ordinary requests allow up to 256 output tokens and phase-switch requests up to 512. The runner records full output token IDs, elapsed time, round traces, provenance, power and thermal observations, and stock timing sentinels. Thirteen of 60 paired blocks are flagged for sentinel drift or a post-trial host gate; they are retained, with a 47-block clean sensitivity analysis. The machine was not exclusively reserved from background GPU work. [Protocol audit](results/v2/evaluation/protocol-audit.json).
+
+The primary throughput is the **sum of per-prompt median generated-token counts divided by the sum of per-prompt median full request seconds**. Ratios compare modes on the same prompts; 95% intervals use 2,000 paired hierarchical bootstrap draws over prompts and repeats. These intervals describe this small suite and measurement procedure, not a population-wide guarantee.
+
+## Results
+
+| Method | Aggregate tokens/s | Paired speed ratio vs stock [95% interval] | Exact FP32 parity |
+|---|---:|---:|---:|
+| Stock MLX-LM | 19.18 | 1.000× [1.000, 1.000] | Reference |
+| Fixed-8 lookup | **29.51** | **1.539× [1.309, 2.005]** | 60/60 |
+| Cost-adaptive lookup | 29.05 | 1.515× [1.290, 1.954] | 60/60 |
+| Acceptance heuristic | 28.07 | 1.464× [1.262, 1.906] | 60/60 |
+
+The fixed proposal is faster in the aggregate point estimate. The adaptive/fixed-8 throughput ratio is **0.984× [0.952, 1.011]** (47 clean blocks: **0.984× [0.949, 1.008]**). Since neither interval lies entirely above one, **the predeclared adaptive-superiority criterion is not met**. The data also do not establish a clear difference between these two methods. All speculative outputs match the same-precision stock token IDs for the measured runs. Three prompts hit their length cap, so 15 runs per method establish parity only through that prefix. [Statistical report](results/v2/evaluation/summary.md) · [Findings](docs/v2-findings.md).
+
+![Fixed-8 speed ratio by six workload categories, with two individual prompt values shown per category](docs/figures/v2-prompts.svg)
+
+*Figure 2 — Fixed-8 versus stock by workload. Large dots combine the two prompts in each category using sums of five-repeat median times; small dots show each prompt. Code editing averages 3.31× (individual prompts: 2.15× and 4.76×), while open generation averages 1.08×. The 1× line denotes equal throughput. Individual paired trials can still regress. [Per-prompt data](results/v2/evaluation/per_prompt.csv).*
+
+### What adaptation changes
+
+The controller verifies **10,627 proposed tokens**, versus **12,510** for fixed-8, and accepts **4,847**, versus **5,040**. It chooses **469 cooldown rounds**, including **413** in the requested ORIGINAL portions of phase-switch workloads and none in COPY portions. This is evidence that it changes behavior with reuse; fewer proposals alone do not prove a latency gain. Its measured lookup plus controller bookkeeping totals about **0.154 s** across 60 runs. Exploration and probe rounds take **11.45 s** in total, but these whole rounds can emit useful tokens and should not be called wasted time. [Phase diagnostics](results/v2/evaluation/phase_summary.md).
+
+![Adaptive versus fixed-8 interval and acceptance by requested phase](docs/figures/v2-policy.svg)
+
+*Figure 3 — Left: full request throughput ratio and paired interval; the dashed line is equality. Right: adaptive accepted/proposed token counts within post-hoc COPY and ORIGINAL sections. Section counts are internal round diagnostics, **not** stock-relative end-to-end speedups. One phase prompt paraphrases the requested copy despite passing the operational overlap contrast; see the separate exact-copy compliance check in the [full report](results/v2/evaluation/summary.md).*
+
+## Correctness boundary and limitations
+
+**Follow-up in progress.** [Verifier-cost analysis and the BF16 diagnostic plan](docs/verification-and-bf16.md) add paired width profiling and align the current custom greedy logit normalization with the pinned stock generator. The archived V2 performance and parity numbers above belong to their captured **earlier engine**; no fresh GPU result is claimed for this change. Its frozen evaluation selection lock rejects the changed engine hash as intended.
+
+The verifier's greedy accept/rollback logic has an exact-token oracle test, and the final V2 evaluation has **28 passing tests** and no observed same-precision parity failures. That empirical result is deliberately narrower than a universal lossless claim. Different forward-pass shapes can change finite-precision arithmetic and target argmax decisions. In the earlier native **BF16** experiment, the adaptive method matches stock in **27/30** runs; an isolated numerical probe shows BF16 block-versus-serial argmax divergence. FP32 widens the original BF16 weight values but changes arithmetic and can produce different outputs from native BF16 stock. [BF16 evidence](docs/bf16-findings.md) · [Numerical probe](results/numerics.json).
+
+This study does not measure semantic answer quality, sampling, concurrency, energy, other models or devices, or sustained serving. Even on this suite, individual paired slowdowns occur. V1 and V2 aggregate rates must not be compared directly: their workloads, caps, and protocols differ. [Historical V1 comparison](results/comparison.md) · [Superseded timing runs](results/exploratory/README.md).
+
+## Reproduce and inspect
+
+The benchmark needs an Apple Silicon Mac with Metal, Python 3.12, `uv`, and enough memory for FP32. The model revision, dependency versions, suite, selection, and captured source are pinned. The following evaluation command belongs to the **historical source snapshot** and will reject the modified root engine; use `results/v2/evaluation/source/` in an isolated checkout for exact reproduction. From that checkout's root:
+
+```bash
+UV_CACHE_DIR=.cache/uv uv venv --python 3.12 .venv
+UV_CACHE_DIR=.cache/uv uv pip install --python .venv/bin/python -r requirements.lock
+HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/download_model.py
+.venv/bin/python -m pytest -q
+
+HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benchmark_v2.py \
+  --split evaluation --output results/v2/repro-evaluation
+.venv/bin/python scripts/report_v2.py results/v2/repro-evaluation
+.venv/bin/python scripts/verify_artifacts.py results/v2/repro-evaluation
+.venv/bin/python scripts/audit_v2.py results/v2/repro-evaluation
+.venv/bin/python scripts/phase_analysis_v2.py results/v2/repro-evaluation
+```
+
+Use a **new output directory** for each run. The evaluator checks the frozen source/configuration hashes and refuses to overwrite an existing run. Run only one GPU benchmark at a time. For a fresh development selection and all host-gate details, follow [the complete V2 reproduction protocol](docs/v2-protocol.md). The measured evidence is in [raw.jsonl](results/v2/evaluation/raw.jsonl), with [completeness and provenance audit](results/v2/evaluation/audit.json).
+
+The SVG and PNG figures are generated directly from `summary.json`, `per_prompt.csv`, and `phase_rounds.json`; no benchmark rerun is needed. Matplotlib is a **documentation-only** dependency and is intentionally absent from the pinned inference environment. To rebuild them in an environment with Matplotlib:
+
+```bash
+python -m pip install matplotlib
+python scripts/plot_v2.py
+```
+
+The plots use a before/after bar comparison, grouped dot ranges, and an interval/dot comparison inspired by [Machine Learning Plus's visualization gallery](https://machinelearningplus.com/plots/top-50-matplotlib-visualizations-the-master-plots-python/). Figure source and captions state their denominators and comparison scopes; the gallery contributes visual choices, not experimental data.
+
+## Project map
+
+| Path | Role |
+|---|---|
+| [`specdecode/`](specdecode/) | Lookup policy, verifier, cache rollback, telemetry |
+| [`scripts/benchmark_v2.py`](scripts/benchmark_v2.py) | Paired, host-aware V2 runner |
+| [`scripts/report_v2.py`](scripts/report_v2.py) | Summary statistics and bootstrap intervals |
+| [`scripts/plot_v2.py`](scripts/plot_v2.py) | Rebuild publication figures from results |
+| [`benchmarks/v2/`](benchmarks/v2/) | Public-source manifest, protocol, frozen selection |
+| [`results/v2/evaluation/`](results/v2/evaluation/) | Raw measurements, snapshots, audit, derived reports |
+| [`docs/v2-findings.md`](docs/v2-findings.md) | Detailed interpretation and caveats |
+| [`docs/interview-guide.md`](docs/interview-guide.md) | Technical walkthrough and defensible wording |
+| [`docs/git-setup.md`](docs/git-setup.md) | Local Git metadata and conversion to a conventional repository |
+
+Project code is MIT-licensed. Model weights and dependencies retain their respective licenses. MLX-LM supplies the stock baseline and KV-cache primitives.

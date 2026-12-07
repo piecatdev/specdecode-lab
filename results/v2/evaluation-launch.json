@@ -1,0 +1,5 @@
+{
+  "command": "caffeinate -i env HF_HUB_OFFLINE=1 HF_HOME=\"$PWD/.cache/huggingface\" .venv/bin/python scripts/benchmark_v2.py --split evaluation --output results/v2/evaluation",
+  "idle_sleep_prevention": "Process-lifetime assertion only; no persistent settings changed",
+  "recorded_at_utc": "2026-12-06T10:10:34.367294+00:00"
+}

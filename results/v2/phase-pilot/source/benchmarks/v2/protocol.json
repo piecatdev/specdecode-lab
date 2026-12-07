@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "seed": 20261206,
+  "dtype": "float32",
+  "development_repeats": 2,
+  "evaluation_repeats": 5,
+  "development_modes": ["stock", "plain", "fixed2", "fixed4", "fixed8", "adaptive", "conservative", "heuristic"],
+  "ordinary_max_tokens": 256,
+  "phase_max_tokens": 512,
+  "cooldown_seconds": 1,
+  "sentinel_drift_limit": 0.1,
+  "host_gate": "AC power; NSProcessInfo thermalState nominal; low power mode off; one-minute load/logical CPUs <= 0.4",
+  "sentinel": "32-token stock generation before and after each paired block",
+  "primary_analysis": "All completed paired blocks, including drift-flagged blocks. No timing-based outlier deletion.",
+  "sensitivity_analysis": "Same comparisons on predeclared clean blocks; report coverage and do not replace the primary result.",
+  "selection_rule": "Among parity-passing fixed2/4/8 and separately adaptive/conservative, minimize sum of per-prompt median development elapsed times. If no candidate in a family passes, mark selection exploratory and choose fastest without claiming preservation.",
+  "evaluation_modes": "stock, development-selected fixed length, development-selected cost controller, acceptance-only heuristic",
+  "success_criterion": "All evaluated candidate sequences match stock; paired hierarchical 95% interval for throughput relative to selected fixed is above 1; report per-prompt regressions and coverage separately.",
+  "statistics": "2000 paired hierarchical bootstrap draws; resample prompts and paired repeats; ratios of summed per-prompt median elapsed times. Secondary metrics: per-prompt and category throughput, TTFT, decode time, peak allocator memory, proposal overhead, fallback and probe rounds, phase-marker compliance.",
+  "scope": "Small public-data-derived diagnostic subset; not official task-accuracy scores, no code execution, no sampling/concurrency claims. Do not tune on evaluation. Unknown background GPU utilization remains a limitation."
+}

@@ -1,0 +1,28 @@
+{
+  "selection_seed": "specdecode-public-v2-20261206",
+  "suite_sha256": "24077f6c2bba731e1eb95ad415cfa3a771522955497b511a100131b17276f2a1",
+  "development": [
+    "extraction_development_0",
+    "summarization_development_0",
+    "open_development_0",
+    "code_edit_development_0",
+    "phase_copy_first_development_0",
+    "phase_open_first_development_0"
+  ],
+  "evaluation": [
+    "extraction_evaluation_1",
+    "extraction_evaluation_2",
+    "summarization_evaluation_1",
+    "summarization_evaluation_2",
+    "open_evaluation_1",
+    "open_evaluation_2",
+    "code_edit_evaluation_1",
+    "code_edit_evaluation_2",
+    "phase_copy_first_evaluation_1",
+    "phase_copy_first_evaluation_2",
+    "phase_open_first_evaluation_1",
+    "phase_open_first_evaluation_2"
+  ],
+  "source_ids_disjoint": true,
+  "note": "One development and two evaluation records per category. Deterministic filtering before any model output is observed; no canonical code execution; no reference answers used for tuning."
+}

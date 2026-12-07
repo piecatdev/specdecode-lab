@@ -1,0 +1,29 @@
+{
+  "rows": 12,
+  "complete": true,
+  "source_hashes_match": true,
+  "parity_failures": 4,
+  "failed_cases": [
+    [
+      "calibration_open",
+      0,
+      "fixed2"
+    ],
+    [
+      "calibration_open",
+      0,
+      "fixed8"
+    ],
+    [
+      "calibration_open",
+      0,
+      "fixed4"
+    ],
+    [
+      "calibration_open",
+      0,
+      "adaptive"
+    ]
+  ],
+  "stock_repeat_consistent": true
+}

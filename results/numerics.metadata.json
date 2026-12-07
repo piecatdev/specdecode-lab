@@ -1,0 +1,27 @@
+{
+  "command": [
+    "scripts/numerics.py"
+  ],
+  "output_sha256": "1e8e2b5a09699fb80d26d4aaf5efeafc6ae8b7af3913e6494c4bae4671f23968",
+  "script_sha256": "5d295a2006169d5dbd9831ef51e1190cf61e7a33b29c73e94a182b328112ecf6",
+  "device": {
+    "device_name": "Apple M3 Pro",
+    "max_recommended_working_set_size": 30150672384,
+    "memory_size": 38654705664,
+    "architecture": "applegpu_g15s",
+    "max_buffer_length": 22613000192,
+    "resource_limit": 499000
+  },
+  "packages": {
+    "mlx": "0.32.5",
+    "mlx-metal": "0.32.5",
+    "mlx-lm": "0.32.2",
+    "numpy": "2.5.5",
+    "transformers": "5.26.0",
+    "huggingface-hub": "2.6.0"
+  },
+  "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "created_at_utc": "2026-12-05T15:21:38.887753+00:00",
+  "historical_engine": "results/pilot-fp32/source/specdecode/engine.py",
+  "note": "Teacher-forced logits explicitly evaluated; benchmark timing bug does not affect logit comparison. Full prompt prefill identical for both branches, with a cloned cache at each block."
+}

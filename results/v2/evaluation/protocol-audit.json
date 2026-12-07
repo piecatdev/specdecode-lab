@@ -1,0 +1,16 @@
+{
+  "complete": true,
+  "rows": 240,
+  "blocks": 60,
+  "clean_blocks": 47,
+  "source_hashes_match": true,
+  "source_ids_disjoint": true,
+  "host_flags_recomputed": true,
+  "balanced_first_four_repeats": true,
+  "frozen_selection_verified": true,
+  "parity_failures": 0,
+  "host_thermal_states": {
+    "0": 240
+  },
+  "on_ac_all_trials": true
+}

@@ -1,0 +1,14 @@
+{
+  "dolly": {
+    "revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+    "url": "https://huggingface.co/datasets/databricks/databricks-dolly-15k/resolve/bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a/databricks-dolly-15k.jsonl",
+    "license": "CC-BY-SA-3.0",
+    "sha256": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec"
+  },
+  "humaneval": {
+    "revision": "b9453e8f1865df0a0057a1383767caa400acfbcf",
+    "url": "https://raw.githubusercontent.com/openai/human-eval/b9453e8f1865df0a0057a1383767caa400acfbcf/data/HumanEval.jsonl.gz",
+    "license": "MIT",
+    "sha256": "b796127e635a67f93fb35c04f4cb03cf06f38c8072ee7cee8833d7bee06979ef"
+  }
+}

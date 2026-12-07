@@ -1,0 +1,29 @@
+{
+  "selection_seed": "specdecode-public-v2-20261206",
+  "suite_sha256": "4b189e32c52d91883b7d07bb260907c2ca4b5c235e5092ff3acde8accf6a7503",
+  "development": [
+    "extraction_development_0",
+    "summarization_development_0",
+    "open_development_0",
+    "code_edit_development_0",
+    "phase_copy_first_development_0",
+    "phase_open_first_development_0"
+  ],
+  "evaluation": [
+    "extraction_evaluation_1",
+    "extraction_evaluation_2",
+    "summarization_evaluation_1",
+    "summarization_evaluation_2",
+    "open_evaluation_1",
+    "open_evaluation_2",
+    "code_edit_evaluation_1",
+    "code_edit_evaluation_2",
+    "phase_copy_first_evaluation_1",
+    "phase_copy_first_evaluation_2",
+    "phase_open_first_evaluation_1",
+    "phase_open_first_evaluation_2"
+  ],
+  "source_ids_disjoint": true,
+  "phase_template_revision": "2.2: explicit section sequence and independent original task, revised using development-only pilot before evaluation",
+  "note": "One development and two evaluation records per category. Source-ID filtering fixed before any output; phase instructions revised on development-only preflight; evaluation outputs unobserved before freeze; no canonical code execution or reference-answer tuning."
+}

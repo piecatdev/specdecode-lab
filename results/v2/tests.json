@@ -1,0 +1,15 @@
+{
+  "command": ".venv/bin/python -m pytest -q",
+  "observed_result": "28 passed in 0.85s",
+  "source_sha256": {
+    "tests/test_engine.py": "87b9c297ce2ceb6aae2aa33f42f26cda1a3b3cd3cc3a949d6f636a5d9b89f727",
+    "tests/test_policy.py": "32da807968a468cabfe91a499fa60bdfb9e87112c5370143d2da7d5e1056af2f",
+    "tests/test_v2.py": "341db1aefe46fecb84f94b74ccb1947ed29875994ae0b5d646227dceb06e5d93",
+    "tests/test_statistics_v2.py": "08c13e10cfda366c2e9c4117425f70fb0a0b8acfb84a2dd25991a12c7e221892",
+    "specdecode/phase_checks.py": "583ee8437d80cdbd07b86b1b296b75e2bf57a014d1924fba8a56d7364ee0bb05",
+    "specdecode/policy.py": "068f3f32c75a965985eeaa6b217730b8314855557067db9f65ce1d67f70aa655",
+    "specdecode/__init__.py": "a830711b7c567a680d76cea0b6fa3be5aad9c79ed5d9bf8c995ab0e22f504d93",
+    "specdecode/telemetry.py": "8594893179cd1163ceb4a8f567c2e726e1f24ac47b0bbacf780ca4610b51bd67",
+    "specdecode/engine.py": "6a29b1b888e41d5da7d67d6b8fde67ae2ffcd319936c14c766361f7df58836c1"
+  }
+}
