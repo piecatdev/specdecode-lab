@@ -36,6 +36,18 @@ HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/trac
 
 The offset above is an example, not a confirmed first mismatch under the changed engine. Select the actual offset from `diagnostic.json` or `shadow-summary.json` and the raw trace. The tracer supports only the unsharded pinned Qwen2 architecture; it does not generalize to other model families without an architecture-specific forward adapter.
 
+For a **live speculative counterexample** from a new shadow run, the current engine records the actual pending and proposed tokens in each audited round. The tracer selects the earliest replayable cache or decision divergence, reconstructs the serial starting cache from the paired stock continuation, then compares per-layer activations and K/V for that exact proposal:
+
+```bash
+HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/trace_bf16_layers.py \
+  --run results/bf16-diagnostics/shadow-01 --kind either \
+  --output results/bf16-diagnostics/first-live-layer-difference.json
+```
+
+`--kind decision` or `--kind cache` isolates one type. The replay requires the shadow and paired stock prefixes to agree before the round, the same pinned model and suite, and identical `specdecode` sources. It will refuse a stale run. Older shadow outputs lack the recorded proposals and cannot be replayed. A live proposal can include rejected tokens, so differences after the first rejection describe a counterfactual path; only the accepted prefix is a committed-cache comparison. The tracer still validates its own instrumented logits against the regular forwards before reporting a layer.
+
+This improves *diagnostic precision*, not the target's decoding speed. Closing the final objective still requires a numerical block implementation that passes the token **and** committed-cache gates and a native-BF16 paired latency experiment on Metal. Neither result has been observed in this execution environment.
+
 ## 1. What the existing V2 traces say
 
 [`verification-costs.md`](../results/analysis-v2/verification-costs.md) groups the 240 archived evaluation rows by **actual** verified proposal length. It reports observed median verification and round times, accepted/proposed counts, emitted tokens per round, and verifier time per emitted token. Rebuild it without a GPU:

@@ -66,11 +66,12 @@ def run(model, prompt, eos_ids, max_tokens, mode):
                 draft = lookup.propose(wanted) if wanted else []
                 proposed = time.perf_counter()
                 shadow = None
+                pending = out[-1]
                 if mode == 'fixed8_shadow':
-                    shadow = verify_with_serial_shadow(model, cache, out[-1], draft)
+                    shadow = verify_with_serial_shadow(model, cache, pending, draft)
                     accepted, emitted = shadow['accepted'], shadow['emitted']
                 else:
-                    predictions = stock_greedy(model(mx.array([out[-1]] + draft)[None], cache=cache)[0]).tolist()
+                    predictions = stock_greedy(model(mx.array([pending] + draft)[None], cache=cache)[0]).tolist()
                     accepted = accepted_prefix(draft, predictions)
                     emitted = draft[:accepted] + [predictions[accepted]]
                 verified = time.perf_counter()
@@ -95,6 +96,8 @@ def run(model, prompt, eos_ids, max_tokens, mode):
                 if shadow is not None:
                     difference = shadow['cache_difference']
                     record.update(shadow_audited=shadow['audited'],
+                                  shadow_pending_token=pending,
+                                  shadow_draft_tokens=draft,
                                   shadow_block_accepted=shadow['block_accepted'],
                                   shadow_first_decision_difference=shadow['first_decision_difference'],
                                   shadow_cache_exact=None if difference is None else difference['exact'],
