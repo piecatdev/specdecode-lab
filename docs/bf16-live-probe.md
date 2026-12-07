@@ -51,3 +51,17 @@ HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benc
   --output results/bf16-diagnostics/projected-01
 .venv/bin/python scripts/report_shadow.py results/bf16-diagnostics/projected-01
 ```
+
+## Batched Q/K/V result and cache-write experiment
+
+The paired `projected-01` run on the same M3 Pro rejected this candidate: `fixed8_projected` matched stock in only **8/10** complete outputs, and its shadow found **118/125** cache differences despite zero immediate decision differences. Its ten requests took **32.240 s**, against **24.308 s** stock. Median width-8 verification was 186 ms (stable: 202 ms; ordinary BF16 block: 27 ms). Saving roughly 16 ms per block is insufficient and lost numerical equivalence. Metadata SHA-256 `a00d295015a5a02f20e5d8388c467307f9cf74f47e6357d1fc6947ea26c0532c`; raw rows `df2189c2b93e667d7b564293aef4de9be87d3274b71b80c316e817c5b569cfd6`.
+
+The next candidate, `fixed8_wavefront`, keeps Q/K/V projections at one-token shape but queues all of a layer's projections before a **single** contiguous KV append. Each token's one-query attention reads only its causally valid prefix of that layer's cache; output projections, MLP and final head retain one-token shape. `fixed8_wavefront_shadow` compares its committed cache and decisions with serial. The construction follows the Qwen2 dependency graph, but lazy cache mutation and GPU kernel behavior still need empirical validation. It is not yet a performance claim.
+
+```bash
+HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benchmark.py \
+  --split evaluation --dtype native --max-tokens 96 --repeats 1 \
+  --modes stock plain fixed8 fixed8_shadow fixed8_wavefront fixed8_wavefront_shadow \
+  --output results/bf16-diagnostics/wavefront-01
+.venv/bin/python scripts/report_shadow.py results/bf16-diagnostics/wavefront-01
+```

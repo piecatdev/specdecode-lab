@@ -10,7 +10,7 @@ from mlx_lm.models.cache import make_prompt_cache, trim_prompt_cache, can_trim_p
 from .numerical import stock_greedy
 from .policy import Lookup, CostController, AcceptanceController, accepted_prefix
 from .shadow import verify_with_serial_shadow
-from .stable import qwen2_stable_forward, qwen2_projected_forward
+from .stable import qwen2_stable_forward, qwen2_projected_forward, qwen2_wavefront_forward
 
 
 def run(model, prompt, eos_ids, max_tokens, mode):
@@ -18,7 +18,8 @@ def run(model, prompt, eos_ids, max_tokens, mode):
         raise ValueError('Nonempty prompt and positive max_tokens required')
     fixed_width = {'fixed2': 2, 'fixed4': 4, 'fixed8': 8,
                    'fixed8_shadow': 8, 'fixed8_stable': 8, 'fixed8_stable_shadow': 8,
-                   'fixed8_projected': 8, 'fixed8_projected_shadow': 8}
+                   'fixed8_projected': 8, 'fixed8_projected_shadow': 8,
+                   'fixed8_wavefront': 8, 'fixed8_wavefront_shadow': 8}
     if mode not in ('stock', 'plain', 'adaptive', 'conservative', 'heuristic', *fixed_width):
         raise ValueError(mode)
     mx.synchronize()
@@ -74,12 +75,14 @@ def run(model, prompt, eos_ids, max_tokens, mode):
                     shadow = verify_with_serial_shadow(
                         model, cache, pending, draft,
                         block_forward=(qwen2_stable_forward if mode == 'fixed8_stable_shadow' else
-                                       qwen2_projected_forward if mode == 'fixed8_projected_shadow' else None),
+                                       qwen2_projected_forward if mode == 'fixed8_projected_shadow' else
+                                       qwen2_wavefront_forward if mode == 'fixed8_wavefront_shadow' else None),
                     )
                     accepted, emitted = shadow['accepted'], shadow['emitted']
                 else:
                     forward = (qwen2_stable_forward if mode == 'fixed8_stable' else
-                               qwen2_projected_forward if mode == 'fixed8_projected' else None)
+                               qwen2_projected_forward if mode == 'fixed8_projected' else
+                               qwen2_wavefront_forward if mode == 'fixed8_wavefront' else None)
                     logits = (forward(model, [pending] + draft, cache) if forward and draft else
                               model(mx.array([pending] + draft)[None], cache=cache))
                     predictions = stock_greedy(logits[0]).tolist()

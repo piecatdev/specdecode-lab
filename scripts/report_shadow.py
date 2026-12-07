@@ -15,7 +15,7 @@ def summarize(rows):
         raise ValueError("Expected stock, plain, fixed8, and fixed8_shadow modes")
     ids = {r["id"] for r in groups["stock"]}
     report = {}
-    modes = [m for m in ("stock", "plain", "fixed8", "fixed8_shadow", "fixed8_stable", "fixed8_stable_shadow", "fixed8_projected", "fixed8_projected_shadow") if m in groups]
+    modes = [m for m in ("stock", "plain", "fixed8", "fixed8_shadow", "fixed8_stable", "fixed8_stable_shadow", "fixed8_projected", "fixed8_projected_shadow", "fixed8_wavefront", "fixed8_wavefront_shadow") if m in groups]
     for mode in modes:
         group = groups[mode]
         if {r["id"] for r in group} != ids:
@@ -25,7 +25,7 @@ def summarize(rows):
             "parity_pass": sum(r["token_parity"] for r in group),
             "sum_prompt_median_seconds": sum(st.median(r["seconds"] for r in group if r["id"] == i) for i in ids),
         }
-    for mode in ("fixed8_shadow", "fixed8_stable_shadow", "fixed8_projected_shadow"):
+    for mode in ("fixed8_shadow", "fixed8_stable_shadow", "fixed8_projected_shadow", "fixed8_wavefront_shadow"):
         if mode not in groups:
             continue
         traces = [t for r in groups[mode] for t in r["trace"] if t.get("shadow_audited")]
@@ -53,12 +53,12 @@ def main():
              "not a proposed acceleration. Parity below is relative to stock at BF16.", "",
              "| Mode | Parity / runs | Sum of per-prompt median seconds |",
              "|---|---:|---:|"]
-    for mode in ("stock", "plain", "fixed8", "fixed8_shadow", "fixed8_stable", "fixed8_stable_shadow", "fixed8_projected", "fixed8_projected_shadow"):
+    for mode in ("stock", "plain", "fixed8", "fixed8_shadow", "fixed8_stable", "fixed8_stable_shadow", "fixed8_projected", "fixed8_projected_shadow", "fixed8_wavefront", "fixed8_wavefront_shadow"):
         if mode not in result:
             continue
         row = result[mode]
         lines.append(f"| {mode} | {row['parity_pass']}/{row['runs']} | {row['sum_prompt_median_seconds']:.3f} |")
-    for mode in ("fixed8_shadow", "fixed8_stable_shadow", "fixed8_projected_shadow"):
+    for mode in ("fixed8_shadow", "fixed8_stable_shadow", "fixed8_projected_shadow", "fixed8_wavefront_shadow"):
         if mode + "_diagnostics" not in result:
             continue
         d = result[mode + "_diagnostics"]

@@ -69,3 +69,41 @@ def qwen2_projected_forward(model, tokens, cache):
             updated.append(intermediate + layer.mlp(layer.post_attention_layernorm(intermediate)))
         hidden = updated
     return _serial_head(model, inner, hidden)
+
+
+def qwen2_wavefront_forward(model, tokens, cache):
+    """Use serial-shaped arithmetic with one cache append per layer.
+
+    A layer's inputs are fixed before it runs. Its one-token Q/K/V projections
+    can therefore be queued independently, written together to the layer KV
+    cache, and read through causal prefixes by one-token attention kernels.
+    This candidate must pass the paired cache and token audit on actual Metal.
+    """
+    inner = _validated_model(model, tokens, cache)
+    hidden = [inner.embed_tokens(mx.array([[token]])) for token in tokens]
+    for layer, layer_cache in zip(inner.pipeline_layers, cache, strict=True):
+        attn = layer.self_attn
+        initial = layer_cache.offset
+        normalized = [layer.input_layernorm(h) for h in hidden]
+        projected = [
+            (attn.rope(attn.q_proj(h).reshape(1, 1, attn.n_heads, -1).transpose(0, 2, 1, 3), offset=initial+i),
+             attn.rope(attn.k_proj(h).reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3), offset=initial+i),
+             attn.v_proj(h).reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3))
+            for i, h in enumerate(normalized)
+        ]
+        keys, values = layer_cache.update_and_fetch(
+            mx.concatenate([p[1] for p in projected], axis=2),
+            mx.concatenate([p[2] for p in projected], axis=2),
+        )
+        updated = []
+        for i, (h, (q, _, _)) in enumerate(zip(hidden, projected, strict=True)):
+            upto = initial + i + 1
+            response = mx.fast.scaled_dot_product_attention(
+                q, keys[..., :upto, :], values[..., :upto, :],
+                scale=attn.scale, mask=None,
+            )
+            response = attn.o_proj(response.transpose(0, 2, 1, 3).reshape(1, 1, -1))
+            intermediate = h + response
+            updated.append(intermediate + layer.mlp(layer.post_attention_layernorm(intermediate)))
+        hidden = updated
+    return _serial_head(model, inner, hidden)
