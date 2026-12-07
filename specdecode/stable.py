@@ -11,13 +11,7 @@ from mlx_lm.models.cache import KVCache
 
 
 def qwen2_stable_forward(model, tokens, cache):
-    inner = getattr(model, "model", None)
-    if (inner is None or type(inner).__name__ != "Qwen2Model" or
-            inner.pipeline_size != 1 or len(cache) != len(inner.pipeline_layers) or
-            not all(type(c) is KVCache for c in cache)):
-        raise ValueError("Stable verifier requires unsharded Qwen2 and ordinary KVCache")
-    if not tokens:
-        raise ValueError("Stable verifier requires at least one token")
+    inner = _validated_model(model, tokens, cache)
 
     # Embedding, RMSNorm, projections, attention, MLP and final head all see
     # shape (1, 1, hidden), as they do in the serial target path. Layer-local
@@ -27,7 +21,51 @@ def qwen2_stable_forward(model, tokens, cache):
     hidden = [inner.embed_tokens(mx.array([[token]])) for token in tokens]
     for layer, layer_cache in zip(inner.pipeline_layers, cache, strict=True):
         hidden = [layer(h, None, layer_cache) for h in hidden]
+    return _serial_head(model, inner, hidden)
+
+
+def _validated_model(model, tokens, cache):
+    inner = getattr(model, "model", None)
+    if (inner is None or type(inner).__name__ != "Qwen2Model" or
+            inner.pipeline_size != 1 or len(cache) != len(inner.pipeline_layers) or
+            not all(type(c) is KVCache for c in cache)):
+        raise ValueError("Stable verifier requires unsharded Qwen2 and ordinary KVCache")
+    if not tokens:
+        raise ValueError("Stable verifier requires at least one token")
+    return inner
+
+
+def _serial_head(model, inner, hidden):
     hidden = [inner.norm(h) for h in hidden]
     head = (inner.embed_tokens.as_linear if model.args.tie_word_embeddings
             else model.lm_head)
     return mx.concatenate([head(h) for h in hidden], axis=1)
+
+
+def qwen2_projected_forward(model, tokens, cache):
+    """Batch only Q/K/V projections; retain serial-shaped attention and MLP.
+
+    Batched projections are an empirical candidate: BF16 matmul kernels may
+    change their rounding with shape. The paired shadow must prove that all
+    committed K/V positions and decisions match before use as an optimization.
+    """
+    inner = _validated_model(model, tokens, cache)
+    hidden = [inner.embed_tokens(mx.array([[token]])) for token in tokens]
+    for layer, layer_cache in zip(inner.pipeline_layers, cache, strict=True):
+        attn = layer.self_attn
+        normalized = mx.concatenate([layer.input_layernorm(h) for h in hidden], axis=1)
+        length = len(hidden)
+        queries = attn.q_proj(normalized).reshape(1, length, attn.n_heads, -1).transpose(0, 2, 1, 3)
+        keys = attn.k_proj(normalized).reshape(1, length, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+        values = attn.v_proj(normalized).reshape(1, length, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+        updated = []
+        for i, h in enumerate(hidden):
+            q = attn.rope(queries[:, :, i:i+1, :], offset=layer_cache.offset)
+            k = attn.rope(keys[:, :, i:i+1, :], offset=layer_cache.offset)
+            k, v = layer_cache.update_and_fetch(k, values[:, :, i:i+1, :])
+            response = mx.fast.scaled_dot_product_attention(q, k, v, scale=attn.scale, mask=None)
+            response = attn.o_proj(response.transpose(0, 2, 1, 3).reshape(1, 1, -1))
+            intermediate = h + response
+            updated.append(intermediate + layer.mlp(layer.post_attention_layernorm(intermediate)))
+        hidden = updated
+    return _serial_head(model, inner, hidden)

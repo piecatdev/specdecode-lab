@@ -32,3 +32,22 @@ HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benc
 ```
 
 The benchmark returns status 2 if a mode fails token parity, after writing all rows. For the stable candidate, require **zero cache differences across audited rounds**, full stock token parity, and then a separate repeated paired BF16 timing run before claiming any acceleration. If stable still differs at a layer, inspect its first mismatch before optimizing kernels further. One repeat on ten previously inspected prompts cannot establish broad generalization or stable speed.
+
+## First shape-stable result
+
+The paired exploratory run `results/bf16-diagnostics/stable-01/` on the same M3 Pro passed **10/10** full-output stock comparisons for `fixed8_stable`, with **0/125** cache differences and **0/125** immediate decision differences in its serial shadow. The original `fixed8` again passed only 8/10, and its cache differed on all 125 audited blocks. These observations support the numerical scheduling hypothesis on this sample, but do not prove universal equivalence.
+
+The stable candidate was slower: sum of ten request times **37.173 s**, versus BF16 stock **26.155 s** and custom serial **27.374 s**. It delivers about **0.70×** stock throughput on this run. Shadow spent 54.727 s. The optimization objective is therefore still open. Metadata SHA-256 `e2aa32b0cbca2e267801807fb94e11b75823a8dee1fb4a8b4a7c1cb0374e553e`; raw rows `578e916cf020f389c08e7d1d0bc186dacdd064e81a497038a6ef98126fc0a3cb`.
+
+### Next candidate: batch Q/K/V projections only
+
+`fixed8_projected` batches the three attention Q/K/V projections across candidate positions within each Qwen2 layer. RMS normalization, per-position rotary embedding, one-token attention, output projection, MLP and final head retain the serial shapes. `fixed8_projected_shadow` compares the resulting decisions and committed cache with serial execution. Batched BF16 projection may change rounding; it is **not** known to be equivalent until the new run establishes both gates. This narrower substitution tests whether the cost of many one-token matrix-vector products can be reduced without reintroducing KV drift.
+
+```bash
+HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benchmark.py \
+  --split evaluation --dtype native --max-tokens 96 --repeats 1 \
+  --modes stock plain fixed8 fixed8_shadow fixed8_stable fixed8_stable_shadow \
+          fixed8_projected fixed8_projected_shadow \
+  --output results/bf16-diagnostics/projected-01
+.venv/bin/python scripts/report_shadow.py results/bf16-diagnostics/projected-01
+```
