@@ -26,6 +26,8 @@ HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benc
 
 The next substantive optimization must make the block branch's **committed cache** numerically compatible with the serial branch without always running that serial branch. Its correctness gate is both token decisions and active K/V state, followed by full-output parity and end-to-end BF16 timing. A token-only margin check is insufficient.
 
+The first local Metal run and the new [serial-shaped Qwen2 candidate](bf16-live-probe.md) are now documented separately. The candidate schedules one-token operations layer by layer and exposes `fixed8_stable` and `fixed8_stable_shadow` modes. This is an experimental implementation, not a parity or speedup claim; the linked report gives the precise next run and decision gate.
+
 For the first divergent offset, the Qwen2-specific [layer tracer](../scripts/trace_bf16_layers.py) compares hidden activations and newly written K/V at every transformer layer. It first verifies that its instrumented block and serial forwards give exactly the same logits as normal model calls at those shapes; if instrumentation changes either result, it raises an error rather than attributing a layer. Run it at a measured mismatch offset, for example:
 
 ```bash

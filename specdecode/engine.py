@@ -10,12 +10,14 @@ from mlx_lm.models.cache import make_prompt_cache, trim_prompt_cache, can_trim_p
 from .numerical import stock_greedy
 from .policy import Lookup, CostController, AcceptanceController, accepted_prefix
 from .shadow import verify_with_serial_shadow
+from .stable import qwen2_stable_forward
 
 
 def run(model, prompt, eos_ids, max_tokens, mode):
     if max_tokens < 1 or not prompt:
         raise ValueError('Nonempty prompt and positive max_tokens required')
-    fixed_width = {'fixed2': 2, 'fixed4': 4, 'fixed8': 8, 'fixed8_shadow': 8}
+    fixed_width = {'fixed2': 2, 'fixed4': 4, 'fixed8': 8,
+                   'fixed8_shadow': 8, 'fixed8_stable': 8, 'fixed8_stable_shadow': 8}
     if mode not in ('stock', 'plain', 'adaptive', 'conservative', 'heuristic', *fixed_width):
         raise ValueError(mode)
     mx.synchronize()
@@ -59,7 +61,7 @@ def run(model, prompt, eos_ids, max_tokens, mode):
                 wait_before = getattr(controller,'wait',0)
                 samples_before = getattr(controller,'samples',0)
                 wanted = controller.choose() if controlled else fixed_width.get(mode, 0)
-                reason = ('shadow' if mode == 'fixed8_shadow' else 'heuristic' if mode == 'heuristic' else 'fixed' if mode in fixed_width else 'plain' if mode == 'plain' else 'warmup' if samples_before < 4 else 'cooldown' if wait_before else 'probe' if controller.wait else 'explore' if wanted not in controller.costs else 'exploit')
+                reason = ('shadow' if mode.endswith('_shadow') else 'heuristic' if mode == 'heuristic' else 'fixed' if mode in fixed_width else 'plain' if mode == 'plain' else 'warmup' if samples_before < 4 else 'cooldown' if wait_before else 'probe' if controller.wait else 'explore' if wanted not in controller.costs else 'exploit')
                 # Leave space for the correction/bonus token.
                 wanted = min(wanted, max_tokens - len(out) - 1)
                 chosen = time.perf_counter()
@@ -67,11 +69,17 @@ def run(model, prompt, eos_ids, max_tokens, mode):
                 proposed = time.perf_counter()
                 shadow = None
                 pending = out[-1]
-                if mode == 'fixed8_shadow':
-                    shadow = verify_with_serial_shadow(model, cache, pending, draft)
+                if mode.endswith('_shadow'):
+                    shadow = verify_with_serial_shadow(
+                        model, cache, pending, draft,
+                        block_forward=qwen2_stable_forward if mode == 'fixed8_stable_shadow' else None,
+                    )
                     accepted, emitted = shadow['accepted'], shadow['emitted']
                 else:
-                    predictions = stock_greedy(model(mx.array([pending] + draft)[None], cache=cache)[0]).tolist()
+                    logits = (qwen2_stable_forward(model, [pending] + draft, cache)
+                              if mode == 'fixed8_stable' and draft else
+                              model(mx.array([pending] + draft)[None], cache=cache))
+                    predictions = stock_greedy(logits[0]).tolist()
                     accepted = accepted_prefix(draft, predictions)
                     emitted = draft[:accepted] + [predictions[accepted]]
                 verified = time.perf_counter()

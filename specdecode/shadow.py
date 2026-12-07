@@ -35,7 +35,7 @@ def _active_cache_difference(serial_cache, block_cache, start):
     return {"exact": maximum == 0.0, "max_abs": maximum, "offset_mismatch": False}
 
 
-def verify_with_serial_shadow(model, cache, pending, draft):
+def verify_with_serial_shadow(model, cache, pending, draft, block_forward=None):
     """Return the serial token decision and diagnostic differences.
 
     `cache` is changed only by serial target steps. A correction/bonus token
@@ -46,9 +46,9 @@ def verify_with_serial_shadow(model, cache, pending, draft):
     before = getattr(cache[0], "offset", None)
     if draft:
         block_cache = copy.deepcopy(cache)
-        block_predictions = stock_greedy(
-            model(mx.array([pending] + draft)[None], cache=block_cache)[0]
-        ).tolist()
+        block_logits = (block_forward(model, [pending] + draft, block_cache)
+                        if block_forward else model(mx.array([pending] + draft)[None], cache=block_cache))
+        block_predictions = stock_greedy(block_logits[0]).tolist()
         block_accepted = accepted_prefix(draft, block_predictions)
         block_seconds = time.perf_counter() - start
     else:
