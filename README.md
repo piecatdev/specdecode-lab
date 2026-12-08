@@ -128,7 +128,5 @@ The figures use dot ranges and direct labels inspired by [Machine Learning Plus'
 | [`benchmarks/v2/`](benchmarks/v2/) | Public-source manifest, protocol, frozen selection |
 | [`results/v2/evaluation/`](results/v2/evaluation/) | Raw measurements, snapshots, audit, derived reports |
 | [`docs/v2-findings.md`](docs/v2-findings.md) | Detailed interpretation and caveats |
-| [`docs/interview-guide.md`](docs/interview-guide.md) | Technical walkthrough and defensible wording |
-| [`docs/git-setup.md`](docs/git-setup.md) | Local Git metadata and conversion to a conventional repository |
 
 Project code is MIT-licensed. Model weights and dependencies retain their respective licenses. MLX-LM supplies the stock baseline and KV-cache primitives.
