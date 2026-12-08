@@ -25,6 +25,8 @@ The recorded suite hash and all locked source hashes match the benchmark metadat
 
 The **predeclared observed parity and aggregate speed gates pass**. The gain is modest and task dependent:
 
+The historical gate above calls the recorded sequences “full outputs.” In the raw stop reasons, **10/24 candidate requests reach EOS** and **14/24 stop at the 96-token cap**, with the same stock token IDs through the observed prefix. Only the ten EOS cases compare completed generations; the other fourteen compare length-limited continuations. This distinction does not change the predeclared gate but narrows its interpretation.
+
 | Holdout category | Stock/candidate time ratio |
 |---|---:|
 | Copy | 2.022× |

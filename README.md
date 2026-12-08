@@ -6,9 +6,9 @@ An empirical ML systems study on Apple Silicon · Qwen2.5-1.5B-Instruct · MLX-L
 
 > **Abstract.** Prompt lookup proposes token sequences already present in the input or generated context; a target model verifies several proposals in one forward pass. We implemented a greedy verifier with cache rollback and compared a fixed lookup length, a cost-aware online controller, and an acceptance heuristic against stock MLX-LM. On a held-out, public-data-derived evaluation suite, fixed-8 achieves **29.51 tokens/s versus 19.18** for stock (**1.539×**); the controller achieves **29.05 tokens/s** (**1.515×**). Each speculative method matches the stock token IDs in **60/60 same-precision FP32 runs**. The predeclared test of controller superiority over fixed-8 fails: their throughput ratio is **0.984×**, with a paired hierarchical 95% bootstrap interval of **[0.952, 1.011]**. The gain is concentrated in reusable text, and observed parity does not establish universal numerical equivalence.
 
-![Before and after: 134.5 versus 87.4 seconds of summed median request time for the same 2,579 output tokens](docs/figures/v2-overview.svg)
+![FP32 fixed-8 versus stock by workload: category ratios range from 3.31× for code editing to 1.08× for open generation; hollow dots show the two prompts in each category](docs/figures/fp32-workloads.svg)
 
-*Figure 1 — Before/after on the V2 evaluation, 12 prompts × 5 repeats. Bars sum the 12 per-prompt median full request times for identical 2,579-token outputs: 134.5 s for stock and 87.4 s for fixed-8, a 35% reduction. These are summed medians, not one continuous run. All 60 paired blocks, including flagged blocks, remain in the primary analysis. [Raw summary](results/v2/evaluation/summary.md).*
+*Figure 1 — FP32 fixed-8 versus stock on 12 held-out prompts × 5 repeats. Category ratios divide summed per-prompt median full-request times; hollow endpoints are the two individual prompt ratios (code editing: 2.15× and 4.76×). The aggregate 1.539× is context for this workload mix, not a per-task prediction. All 60 paired blocks, including 13 flagged blocks, remain in the primary analysis. Token IDs match for all observed prefixes; 15/60 runs per method end at the generation cap. [Per-prompt data](results/v2/evaluation/per_prompt.csv) · [Raw summary](results/v2/evaluation/summary.md).*
 
 ## Research question and hypothesis
 
@@ -47,17 +47,13 @@ The primary throughput is the **sum of per-prompt median generated-token counts 
 
 The fixed proposal is faster in the aggregate point estimate. The adaptive/fixed-8 throughput ratio is **0.984× [0.952, 1.011]** (47 clean blocks: **0.984× [0.949, 1.008]**). Since neither interval lies entirely above one, **the predeclared adaptive-superiority criterion is not met**. The data also do not establish a clear difference between these two methods. All speculative outputs match the same-precision stock token IDs for the measured runs. Three prompts hit their length cap, so 15 runs per method establish parity only through that prefix. [Statistical report](results/v2/evaluation/summary.md) · [Findings](docs/v2-findings.md).
 
-![Fixed-8 speed ratio by six workload categories, with two individual prompt values shown per category](docs/figures/v2-prompts.svg)
-
-*Figure 2 — Fixed-8 versus stock by workload. Large dots combine the two prompts in each category using sums of five-repeat median times; small dots show each prompt. Code editing averages 3.31× (individual prompts: 2.15× and 4.76×), while open generation averages 1.08×. The 1× line denotes equal throughput. Individual paired trials can still regress. [Per-prompt data](results/v2/evaluation/per_prompt.csv).*
-
 ### What adaptation changes
 
-The controller verifies **10,627 proposed tokens**, versus **12,510** for fixed-8, and accepts **4,847**, versus **5,040**. It chooses **469 cooldown rounds**, including **413** in the requested ORIGINAL portions of phase-switch workloads and none in COPY portions. This is evidence that it changes behavior with reuse; fewer proposals alone do not prove a latency gain. Its measured lookup plus controller bookkeeping totals about **0.154 s** across 60 runs. Exploration and probe rounds take **11.45 s** in total, but these whole rounds can emit useful tokens and should not be called wasted time. [Phase diagnostics](results/v2/evaluation/phase_summary.md).
+The controller verifies **10,627 proposed tokens**, versus **12,510** for fixed-8, and accepts **4,847**, versus **5,040**. It chooses **469 cooldown rounds** and adapts to requested low-reuse passages, but fewer proposals alone do not prove a latency gain. Its measured lookup plus controller bookkeeping totals about **0.154 s** across 60 runs. Exploration and probe rounds take **11.45 s** in total, but these whole rounds can emit useful tokens and should not be called wasted time. The COPY/ORIGINAL counts are internal round diagnostics, reported separately in the [phase analysis](results/v2/evaluation/phase_summary.md) and [findings](docs/v2-findings.md).
 
-![Adaptive versus fixed-8 interval and acceptance by requested phase](docs/figures/v2-policy.svg)
+![FP32 adaptive versus fixed-8 full-request throughput ratio 0.984× with a paired 95% interval from 0.952 to 1.011; the interval crosses the 1× reference](docs/figures/fp32-controller.svg)
 
-*Figure 3 — Left: full request throughput ratio and paired interval; the dashed line is equality. Right: adaptive accepted/proposed token counts within post-hoc COPY and ORIGINAL sections. Section counts are internal round diagnostics, **not** stock-relative end-to-end speedups. One phase prompt paraphrases the requested copy despite passing the operational overlap contrast; see the separate exact-copy compliance check in the [full report](results/v2/evaluation/summary.md).*
+*Figure 2 — FP32 adaptive/fixed-8 full-request throughput, 12 prompts × 5 repeats. The point is 0.984× and the 95% paired hierarchical bootstrap interval is [0.952, 1.011]; 1× denotes equal throughput. All 60 paired blocks remain in the primary analysis. The interval does not meet the predeclared superiority criterion and does not establish equivalence. [Statistical report](results/v2/evaluation/summary.md).*
 
 ## Correctness boundary and limitations
 
@@ -77,7 +73,11 @@ An experimental multi-token Metal GEMV now reproduces the one-token BF16 reducti
 
 Two additional paired repeats reproduced the gain: **1.204× and 1.228×** aggregate time ratios versus stock, **20/20** matching full outputs and **0/250** audited committed-cache differences. The width-8 median was 93.1 ms across 226 rounds. Gains were strongest on copy/extract/edit; open and most reasoning prompts remained slower. This is measured parity and acceleration for the pinned model and inspected suite, with independent cases still needed to test generalization. [Repeated BF16 evidence](docs/bf16-live-probe.md).
 
-The [frozen independent prompt check](docs/bf16-holdout-protocol.md) adds twelve new prompts not used to tune the kernel. Across two repeats, it found **24/24** matching full outputs and **0/238** audited committed-cache differences. The aggregate time ratio was **1.047×** (53.435 s stock, 51.026 s candidate), with **1.056×** and **1.039×** in the two repeats. This passes the predeclared observed parity and aggregate speed gates, but the gain is small and varies sharply by category: copying improved by about 2×, while reasoning was slower (0.779×). A prompt-cluster bootstrap 95% interval of **[0.896, 1.270]** includes no speedup, so broad performance superiority remains unproven. The previous ten-case suite is preserved as `benchmarks/prompts-before-holdout.jsonl` for reproduction.
+The [frozen independent prompt check](docs/bf16-holdout-protocol.md) adds twelve new prompts not used to tune the kernel. Across two repeats, it found **24/24** matching observed token sequences and **0/238** audited committed-cache differences. Ten requests reached EOS; fourteen stopped at the 96-token cap, so their parity is established only through that prefix. The aggregate time ratio was **1.047×** (53.435 s stock, 51.026 s candidate), with **1.056×** and **1.039×** in the two repeats. This passes the predeclared observed parity and aggregate speed gates, but the gain is small and varies sharply by category: copying improved by about 2×, while reasoning was slower (0.779×). A prompt-cluster bootstrap 95% interval of **[0.896, 1.270]** includes no speedup, so broad performance superiority remains unproven. The previous ten-case suite is preserved as `benchmarks/prompts-before-holdout.jsonl` for reproduction.
+
+![Native BF16 Metal verifier versus stock on twelve new prompts: overall time ratio 1.047× with 95% prompt-cluster interval 0.896–1.270; copy 2.022× and reasoning 0.779×; 24/24 observed token sequences and 0/238 audited K/V differences](docs/figures/bf16-holdout.svg)
+
+*Figure 3 — Native BF16 stock/Metal-verifier full-request time on 12 new holdout prompts × 2 repeats; each category combines its prompt requests by summed times. The 1.047× aggregate interval [0.896, 1.270] resamples prompt IDs while keeping their repeats together. Copy (2 prompts) reaches 2.022×, while reasoning (2 prompts) is 0.779×. All 24 observed candidate token sequences match paired stock: 10 finish at EOS, and 14 match through the 96-token cap. Across 238 audited proposed blocks, newly committed K/V positions show zero differences. The earlier ~1.2× inspected-prompt results are separate and are not pooled. [Protocol, raw-row hashes and limitations](docs/bf16-holdout-protocol.md).*
 
 For further Mac GPU experiments, the [one-time local worker](docs/gpu-worker.md) runs only bounded, allowlisted BF16 benchmarks queued in the project. It lets the agent iterate on code and inspect results while Metal remains unavailable to the sandboxed process.
 
@@ -105,14 +105,17 @@ HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benc
 
 Use a **new output directory** for each run. The evaluator checks the frozen source/configuration hashes and refuses to overwrite an existing run. Run only one GPU benchmark at a time. For a fresh development selection and all host-gate details, follow [the complete V2 reproduction protocol](docs/v2-protocol.md). The measured evidence is in [raw.jsonl](results/v2/evaluation/raw.jsonl), with [completeness and provenance audit](results/v2/evaluation/audit.json).
 
-The SVG and PNG figures are generated directly from `summary.json`, `per_prompt.csv`, and `phase_rounds.json`; no benchmark rerun is needed. Matplotlib is a **documentation-only** dependency and is intentionally absent from the pinned inference environment. To rebuild them in an environment with Matplotlib:
+The SVG and PNG figures are generated from the frozen FP32 summary, per-prompt and raw artifacts and a [compact BF16 plotting artifact](results/figure-data/bf16-holdout.json) extracted from the original holdout and inspected-prompt GPU logs. Its recorded hashes are checked against the originals when they are present. The script also checks the BF16 suite and source hashes; it needs no GPU or model load. Matplotlib is a **documentation-only** dependency and is absent from the pinned inference environment. To rebuild them in a separate plotting environment:
 
 ```bash
-python -m pip install matplotlib
-python scripts/plot_v2.py
+python3 -m venv .cache/plot-venv
+.cache/plot-venv/bin/python -m pip install matplotlib
+MPLCONFIGDIR=.cache/matplotlib .cache/plot-venv/bin/python scripts/plot_v2.py
 ```
 
-The plots use a before/after bar comparison, grouped dot ranges, and an interval/dot comparison inspired by [Machine Learning Plus's visualization gallery](https://machinelearningplus.com/plots/top-50-matplotlib-visualizations-the-master-plots-python/). Figure source and captions state their denominators and comparison scopes; the gallery contributes visual choices, not experimental data.
+When the original ignored GPU logs are available, `MPLCONFIGDIR=.cache/matplotlib .cache/plot-venv/bin/python scripts/plot_v2.py --refresh-data` regenerates the compact BF16 input before plotting. A fresh checkout needs only the committed compact artifact.
+
+The figures use dot ranges and direct labels inspired by [Machine Learning Plus's visualization gallery](https://machinelearningplus.com/plots/top-50-matplotlib-visualizations-the-master-plots-python/). The gallery supplies visual ideas, not experimental data.
 
 ## Project map
 
