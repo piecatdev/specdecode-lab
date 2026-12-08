@@ -8,6 +8,7 @@ per-token arithmetic shape; GPU parity and speed must still be measured.
 
 import mlx.core as mx
 from mlx_lm.models.cache import KVCache
+from mlx_lm.models.activations import swiglu
 
 
 def qwen2_stable_forward(model, tokens, cache):
@@ -52,6 +53,22 @@ def _combined_qkv(attn):
         combined = weight, bias
         attn._specdecode_qkv = combined
     return combined
+
+
+def _combined_gate_up(mlp):
+    weight = getattr(mlp, "_specdecode_gate_up", None)
+    if weight is None:
+        weight = mx.concatenate([mlp.gate_proj.weight, mlp.up_proj.weight], axis=0)
+        mx.eval(weight)
+        mlp._specdecode_gate_up = weight
+    return weight
+
+
+def _one_token_mlp(layer, hidden):
+    mlp = layer.mlp
+    width = mlp.gate_proj.weight.shape[0]
+    gate_up = layer.post_attention_layernorm(hidden) @ _combined_gate_up(mlp).T
+    return mlp.down_proj(swiglu(gate_up[..., :width], gate_up[..., width:]))
 
 
 def qwen2_projected_forward(model, tokens, cache):
@@ -121,6 +138,6 @@ def qwen2_wavefront_forward(model, tokens, cache):
             )
             response = attn.o_proj(response.transpose(0, 2, 1, 3).reshape(1, 1, -1))
             intermediate = h + response
-            updated.append(intermediate + layer.mlp(layer.post_attention_layernorm(intermediate)))
+            updated.append(intermediate + _one_token_mlp(layer, intermediate))
         hidden = updated
     return _serial_head(model, inner, hidden)
