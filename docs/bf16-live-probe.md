@@ -65,3 +65,9 @@ HF_HUB_OFFLINE=1 HF_HOME="$PWD/.cache/huggingface" .venv/bin/python scripts/benc
   --output results/bf16-diagnostics/wavefront-01
 .venv/bin/python scripts/report_shadow.py results/bf16-diagnostics/wavefront-01
 ```
+
+## Wavefront result and current verdict
+
+The paired `wavefront-01` run on the same M3 Pro passed **10/10** full-output stock comparisons for `fixed8_wavefront`, with **0/125** cache differences and **0/125** immediate decision differences in its shadow. The original block verifier again differed in all 125 audited caches and passed only 8/10 outputs. The wavefront candidate took **32.945 s** across ten requests, against BF16 stock **25.009 s**. Its median width-8 verification cost was **186.6 ms**. Metadata SHA-256 `d82db49ee8405a2cfd0b076f90abd6ccb9c49dea918d1fb7fbf18095692ae899`; raw rows `b99f79d4eafa268bef024c0489ba0115faff9e767cd69e8a3a35a9c0ae83f366`.
+
+The [campaign table](bf16-campaign.md) compares all four local exploratory runs and computes a rough width-8 break-even cost. In this last run, those rounds emitted 5.12 tokens on average and a plain target step took about 25 ms, implying roughly **128 ms** per width-8 round for parity with serial work. Wavefront needs about **31.5%** less time just to reach that crude round-level threshold; request-level performance must still be measured. A small scheduling or cache-write change is not enough on this hardware. A material acceleration with exact BF16 cache would need substantially more work on GPU kernels or a different numerical strategy, followed by new independent evaluation. We do not present one of these slower correct modes as a speedup.

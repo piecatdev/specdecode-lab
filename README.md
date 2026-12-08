@@ -69,7 +69,9 @@ A [new local BF16 counterexample](docs/bf16-live-probe.md) identifies drift begi
 
 The subsequent local Metal run found 10/10 token parity and 0/125 audited K/V differences for `fixed8_stable`, but it was slower than BF16 stock (37.173 s versus 26.155 s summed across ten requests). [Run details and limitations](docs/bf16-live-probe.md).
 
-The Q/K/V batching experiment failed the cache gate (118/125 differences) and output parity (8/10), while remaining slower than stock. A new `fixed8_wavefront` candidate preserves one-token projections and consolidates layer-local KV writes. Its results are pending a Metal run; the project does not yet demonstrate BF16 acceleration with parity.
+The Q/K/V batching experiment failed the cache gate (118/125 differences) and output parity (8/10), while remaining slower than stock. The `fixed8_wavefront` candidate preserves one-token projections and consolidates layer-local KV writes.
+
+The wavefront run subsequently passed 10/10 token and 125/125 cache checks, but was slower than stock (32.945 s versus 25.009 s across ten requests). [The four-run BF16 campaign](docs/bf16-campaign.md) shows that the median width-8 wavefront step costs 186.6 ms, above a rough 127.7 ms break-even threshold. BF16 exact-cache acceleration is therefore an **open performance problem**; the measured result is a precise correctness/performance boundary, not a practical speedup.
 
 The verifier's greedy accept/rollback logic has an exact-token oracle test, and the final V2 evaluation has **28 passing tests** and no observed same-precision parity failures. That empirical result is deliberately narrower than a universal lossless claim. Different forward-pass shapes can change finite-precision arithmetic and target argmax decisions. In the earlier native **BF16** experiment, the adaptive method matches stock in **27/30** runs; an isolated numerical probe shows BF16 block-versus-serial argmax divergence. FP32 widens the original BF16 weight values but changes arithmetic and can produce different outputs from native BF16 stock. [BF16 evidence](docs/bf16-findings.md) · [Numerical probe](results/numerics.json).
 
