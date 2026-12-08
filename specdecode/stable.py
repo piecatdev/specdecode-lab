@@ -42,6 +42,18 @@ def _serial_head(model, inner, hidden):
     return mx.concatenate([head(h) for h in hidden], axis=1)
 
 
+def _compiled_post_attention(layer):
+    """Cache a compiled one-token residual/MLP step per model layer."""
+    function = getattr(layer, "_specdecode_post_attention", None)
+    if function is None:
+        def step(hidden, attention_output):
+            residual = hidden + attention_output
+            return residual + layer.mlp(layer.post_attention_layernorm(residual))
+        function = mx.compile(step)
+        layer._specdecode_post_attention = function
+    return function
+
+
 def qwen2_projected_forward(model, tokens, cache):
     """Batch only Q/K/V projections; retain serial-shaped attention and MLP.
 
@@ -83,6 +95,7 @@ def qwen2_wavefront_forward(model, tokens, cache):
     hidden = [inner.embed_tokens(mx.array([[token]])) for token in tokens]
     for layer, layer_cache in zip(inner.pipeline_layers, cache, strict=True):
         attn = layer.self_attn
+        post_attention = _compiled_post_attention(layer)
         initial = layer_cache.offset
         normalized = [layer.input_layernorm(h) for h in hidden]
         projected = [
@@ -103,7 +116,6 @@ def qwen2_wavefront_forward(model, tokens, cache):
                 scale=attn.scale, mask=None,
             )
             response = attn.o_proj(response.transpose(0, 2, 1, 3).reshape(1, 1, -1))
-            intermediate = h + response
-            updated.append(intermediate + layer.mlp(layer.post_attention_layernorm(intermediate)))
+            updated.append(post_attention(h, response))
         hidden = updated
     return _serial_head(model, inner, hidden)
