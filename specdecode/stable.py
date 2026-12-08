@@ -43,34 +43,6 @@ def _serial_head(model, inner, hidden):
     return mx.concatenate([head(h) for h in hidden], axis=1)
 
 
-def _combined_qkv(attn):
-    """One cached Q/K/V matrix, preserving a one-token matrix input."""
-    combined = getattr(attn, "_specdecode_qkv", None)
-    if combined is None:
-        weight = mx.concatenate([attn.q_proj.weight, attn.k_proj.weight, attn.v_proj.weight], axis=0)
-        bias = mx.concatenate([attn.q_proj.bias, attn.k_proj.bias, attn.v_proj.bias])
-        mx.eval(weight, bias)
-        combined = weight, bias
-        attn._specdecode_qkv = combined
-    return combined
-
-
-def _combined_gate_up(mlp):
-    weight = getattr(mlp, "_specdecode_gate_up", None)
-    if weight is None:
-        weight = mx.concatenate([mlp.gate_proj.weight, mlp.up_proj.weight], axis=0)
-        mx.eval(weight)
-        mlp._specdecode_gate_up = weight
-    return weight
-
-
-def _one_token_mlp(layer, hidden):
-    mlp = layer.mlp
-    width = mlp.gate_proj.weight.shape[0]
-    gate_up = layer.post_attention_layernorm(hidden) @ _combined_gate_up(mlp).T
-    return mlp.down_proj(swiglu(gate_up[..., :width], gate_up[..., width:]))
-
-
 def qwen2_projected_forward(model, tokens, cache):
     """Batch only Q/K/V projections; retain serial-shaped attention and MLP.
 
@@ -112,24 +84,23 @@ def qwen2_wavefront_forward(model, tokens, cache):
     hidden = [inner.embed_tokens(mx.array([[token]])) for token in tokens]
     for layer, layer_cache in zip(inner.pipeline_layers, cache, strict=True):
         attn = layer.self_attn
-        qkv_weight, qkv_bias = _combined_qkv(attn)
-        q_size = attn.q_proj.weight.shape[0]
-        k_size = attn.k_proj.weight.shape[0]
         initial = layer_cache.offset
-        normalized = [layer.input_layernorm(h) for h in hidden]
+        length = len(hidden)
+        # Batch axis is the proposal index; the matrix row dimension stays 1.
+        normalized = mx.concatenate([layer.input_layernorm(h) for h in hidden], axis=0)
+        queries = attn.q_proj(normalized).reshape(length, 1, attn.n_heads, -1).transpose(0, 2, 1, 3)
+        keys = attn.k_proj(normalized).reshape(length, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+        values = attn.v_proj(normalized).reshape(length, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
         projected = []
-        for i, h in enumerate(normalized):
-            qkv = mx.addmm(qkv_bias, h, qkv_weight.T)
-            q = qkv[..., :q_size].reshape(1, 1, attn.n_heads, -1).transpose(0, 2, 1, 3)
-            k = qkv[..., q_size:q_size+k_size].reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
-            v = qkv[..., q_size+k_size:].reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
-            projected.append((attn.rope(q, offset=initial+i),
-                              attn.rope(k, offset=initial+i), v))
+        for i in range(length):
+            projected.append((attn.rope(queries[i:i+1], offset=initial+i),
+                              attn.rope(keys[i:i+1], offset=initial+i),
+                              values[i:i+1]))
         keys, values = layer_cache.update_and_fetch(
             mx.concatenate([p[1] for p in projected], axis=2),
             mx.concatenate([p[2] for p in projected], axis=2),
         )
-        updated = []
+        intermediates = []
         for i, (h, (q, _, _)) in enumerate(zip(hidden, projected, strict=True)):
             upto = initial + i + 1
             response = mx.fast.scaled_dot_product_attention(
@@ -137,7 +108,9 @@ def qwen2_wavefront_forward(model, tokens, cache):
                 scale=attn.scale, mask=None,
             )
             response = attn.o_proj(response.transpose(0, 2, 1, 3).reshape(1, 1, -1))
-            intermediate = h + response
-            updated.append(intermediate + _one_token_mlp(layer, intermediate))
-        hidden = updated
+            intermediates.append(h + response)
+        mlp_input = mx.concatenate([layer.post_attention_layernorm(h) for h in intermediates], axis=0)
+        mlp = layer.mlp
+        mlp_output = mlp.down_proj(swiglu(mlp.gate_proj(mlp_input), mlp.up_proj(mlp_input)))
+        hidden = [h + mlp_output[i:i+1] for i, h in enumerate(intermediates)]
     return _serial_head(model, inner, hidden)
