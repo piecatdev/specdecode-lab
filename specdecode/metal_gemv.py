@@ -23,7 +23,7 @@ _SOURCE = r"""
                 uint col = base + col0 + tn;
                 float v = col < K ? float(x[token * K + col]) : 0.0f;
                 float w = col < K ? float(weight[(row0 + tm) * K + col]) : 0.0f;
-                result[tm] += w * v;
+                result[tm] = metal::fma(w, v, result[tm]);
             }
         }
     }
