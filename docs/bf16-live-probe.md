@@ -83,3 +83,5 @@ That `wavefront-compiled-01` probe retained 10/10 full-output parity and 0/125 s
 `batched-gemv-cal-01` reduced median width-8 verification to **58.5 ms** and total calibration time to 2.600 s against stock 3.369 s. It failed correctness: 15/15 audited caches differed and the direct mode passed only 1/2 outputs. The next isolation trial keeps only the **MLP gate/up/down projections** batched and returns Q/K/V to one-token calls. This tests whether the fast path can retain serial K/V and decisions.
 
 `mlp-batch-cal-01` also differed in 15/15 caches, so MLP batching alone is enough to change downstream K/V. The following trial batches only gate/up and evaluates the down projection with each single-token tensor. This isolates which MLP projection first changes the hidden state; it is still an exploratory candidate, not an accepted verifier.
+
+`gate-up-batch-cal-01` again differed in 15/15 caches. The next controlled trial restores serial gate/up and batches only the MLP down projection, retaining serial Q/K/V and attention. It isolates the remaining large projection before pursuing custom kernels that reproduce serial BF16 reduction order.
