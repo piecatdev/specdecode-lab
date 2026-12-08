@@ -85,17 +85,14 @@ def qwen2_wavefront_forward(model, tokens, cache):
     for layer, layer_cache in zip(inner.pipeline_layers, cache, strict=True):
         attn = layer.self_attn
         initial = layer_cache.offset
-        length = len(hidden)
-        # Batch axis is the proposal index; the matrix row dimension stays 1.
-        normalized = mx.concatenate([layer.input_layernorm(h) for h in hidden], axis=0)
-        queries = attn.q_proj(normalized).reshape(length, 1, attn.n_heads, -1).transpose(0, 2, 1, 3)
-        keys = attn.k_proj(normalized).reshape(length, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
-        values = attn.v_proj(normalized).reshape(length, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+        normalized = [layer.input_layernorm(h) for h in hidden]
         projected = []
-        for i in range(length):
-            projected.append((attn.rope(queries[i:i+1], offset=initial+i),
-                              attn.rope(keys[i:i+1], offset=initial+i),
-                              values[i:i+1]))
+        for i, h in enumerate(normalized):
+            q = attn.q_proj(h).reshape(1, 1, attn.n_heads, -1).transpose(0, 2, 1, 3)
+            k = attn.k_proj(h).reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+            v = attn.v_proj(h).reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+            projected.append((attn.rope(q, offset=initial+i),
+                              attn.rope(k, offset=initial+i), v))
         keys, values = layer_cache.update_and_fetch(
             mx.concatenate([p[1] for p in projected], axis=2),
             mx.concatenate([p[2] for p in projected], axis=2),
