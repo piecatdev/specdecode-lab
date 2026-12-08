@@ -108,8 +108,11 @@ def qwen2_wavefront_forward(model, tokens, cache):
             response = attn.o_proj(response.transpose(0, 2, 1, 3).reshape(1, 1, -1))
             intermediates.append(h + response)
         mlp = layer.mlp
-        post_norm = [layer.post_attention_layernorm(h) for h in intermediates]
-        gated = [swiglu(mlp.gate_proj(x), mlp.up_proj(x)) for x in post_norm]
-        down = batched_serial_gemv(mx.concatenate(gated, axis=0), mlp.down_proj.weight)
+        post_norm = mx.concatenate(
+            [layer.post_attention_layernorm(h) for h in intermediates], axis=0
+        )
+        gate = batched_serial_gemv(post_norm, mlp.gate_proj.weight)
+        up = batched_serial_gemv(post_norm, mlp.up_proj.weight)
+        down = batched_serial_gemv(swiglu(gate, up), mlp.down_proj.weight)
         hidden = [h + down[i:i+1] for i, h in enumerate(intermediates)]
     return _serial_head(model, inner, hidden)

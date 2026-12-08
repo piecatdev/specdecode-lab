@@ -71,7 +71,11 @@ The subsequent local Metal run found 10/10 token parity and 0/125 audited K/V di
 
 The Q/K/V batching experiment failed the cache gate (118/125 differences) and output parity (8/10), while remaining slower than stock. The `fixed8_wavefront` candidate preserves one-token projections and consolidates layer-local KV writes.
 
-The wavefront run subsequently passed 10/10 token and 125/125 cache checks, but was slower than stock (32.945 s versus 25.009 s across ten requests). [The four-run BF16 campaign](docs/bf16-campaign.md) shows that the median width-8 wavefront step costs 186.6 ms, above a rough 127.7 ms break-even threshold. BF16 exact-cache acceleration is therefore an **open performance problem**; the measured result is a precise correctness/performance boundary, not a practical speedup.
+The initial wavefront run passed 10/10 token and 125/125 cache checks, but was slower than stock (32.945 s versus 25.009 s across ten requests). [The four-run BF16 campaign](docs/bf16-campaign.md) shows that the median width-8 wavefront step cost 186.6 ms, above a rough 127.7 ms break-even threshold. It established a correctness boundary and motivated the subsequent Metal kernel work.
+
+An experimental multi-token Metal GEMV now reproduces the one-token BF16 reduction for each proposal while processing gate, up and down MLP projections together per layer. Its first full paired run observed **10/10 identical outputs, 0/125 committed K/V differences**, and **21.948 s versus 26.657 s** for stock BF16 across ten requests (**1.214×** aggregate time advantage). Width-8 verification median was 92.6 ms. This exploratory result uses previously inspected prompts; the repeated run below checks timing stability. [Implementation and raw-run details](docs/bf16-live-probe.md).
+
+Two additional paired repeats reproduced the gain: **1.204× and 1.228×** aggregate time ratios versus stock, **20/20** matching full outputs and **0/250** audited committed-cache differences. The width-8 median was 93.1 ms across 226 rounds. Gains were strongest on copy/extract/edit; open and most reasoning prompts remained slower. This is measured parity and acceleration for the pinned model and inspected suite, with independent cases still needed to test generalization. [Repeated BF16 evidence](docs/bf16-live-probe.md).
 
 For further Mac GPU experiments, the [one-time local worker](docs/gpu-worker.md) runs only bounded, allowlisted BF16 benchmarks queued in the project. It lets the agent iterate on code and inspect results while Metal remains unavailable to the sandboxed process.
 

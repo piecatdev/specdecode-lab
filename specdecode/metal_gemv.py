@@ -1,7 +1,8 @@
 """Experimental multi-token BF16 GEMV with a serial-shaped reduction per row.
 
-This variant assigns 8 independent SIMD groups to 32 output rows, matching
-another pinned MLX GEMV geometry. Stock parity is checked empirically.
+Eight independent SIMD groups cover 32 output rows for each proposal token.
+Parity has been measured on the pinned Qwen2 down projection; each additional
+projection still needs its own GPU audit.
 """
 
 import mlx.core as mx
@@ -37,7 +38,7 @@ _SOURCE = r"""
 """
 
 _GEMV = mx.fast.metal_kernel(
-    name="specdecode_serial_gemv_bn8",
+    name="specdecode_serial_gemv_bm8",
     input_names=["x", "weight"], output_names=["y"], source=_SOURCE,
 )
 
