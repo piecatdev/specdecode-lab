@@ -8,4 +8,5 @@ __pycache__/
 docs/figures/candidates/
 results/verification-profiles/
 results/bf16-diagnostics/
+results/gpu-worker/
 .repo/
