@@ -9,7 +9,7 @@ modes and bounded token/repeat counts. Run names cannot contain paths.
 Start once from a **normal Mac Terminal** and leave that window open:
 
 ```bash
-cd /Users/pit/Documents/Developer/llmOptimization
+cd /path/to/llmOptimization
 .venv/bin/python scripts/gpu_worker.py
 ```
 
