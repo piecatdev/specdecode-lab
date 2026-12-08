@@ -42,16 +42,16 @@ def _serial_head(model, inner, hidden):
     return mx.concatenate([head(h) for h in hidden], axis=1)
 
 
-def _compiled_post_attention(layer):
-    """Cache a compiled one-token residual/MLP step per model layer."""
-    function = getattr(layer, "_specdecode_post_attention", None)
-    if function is None:
-        def step(hidden, attention_output):
-            residual = hidden + attention_output
-            return residual + layer.mlp(layer.post_attention_layernorm(residual))
-        function = mx.compile(step)
-        layer._specdecode_post_attention = function
-    return function
+def _combined_qkv(attn):
+    """One cached Q/K/V matrix, preserving a one-token matrix input."""
+    combined = getattr(attn, "_specdecode_qkv", None)
+    if combined is None:
+        weight = mx.concatenate([attn.q_proj.weight, attn.k_proj.weight, attn.v_proj.weight], axis=0)
+        bias = mx.concatenate([attn.q_proj.bias, attn.k_proj.bias, attn.v_proj.bias])
+        mx.eval(weight, bias)
+        combined = weight, bias
+        attn._specdecode_qkv = combined
+    return combined
 
 
 def qwen2_projected_forward(model, tokens, cache):
@@ -95,15 +95,19 @@ def qwen2_wavefront_forward(model, tokens, cache):
     hidden = [inner.embed_tokens(mx.array([[token]])) for token in tokens]
     for layer, layer_cache in zip(inner.pipeline_layers, cache, strict=True):
         attn = layer.self_attn
-        post_attention = _compiled_post_attention(layer)
+        qkv_weight, qkv_bias = _combined_qkv(attn)
+        q_size = attn.q_proj.weight.shape[0]
+        k_size = attn.k_proj.weight.shape[0]
         initial = layer_cache.offset
         normalized = [layer.input_layernorm(h) for h in hidden]
-        projected = [
-            (attn.rope(attn.q_proj(h).reshape(1, 1, attn.n_heads, -1).transpose(0, 2, 1, 3), offset=initial+i),
-             attn.rope(attn.k_proj(h).reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3), offset=initial+i),
-             attn.v_proj(h).reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3))
-            for i, h in enumerate(normalized)
-        ]
+        projected = []
+        for i, h in enumerate(normalized):
+            qkv = mx.addmm(qkv_bias, h, qkv_weight.T)
+            q = qkv[..., :q_size].reshape(1, 1, attn.n_heads, -1).transpose(0, 2, 1, 3)
+            k = qkv[..., q_size:q_size+k_size].reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+            v = qkv[..., q_size+k_size:].reshape(1, 1, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+            projected.append((attn.rope(q, offset=initial+i),
+                              attn.rope(k, offset=initial+i), v))
         keys, values = layer_cache.update_and_fetch(
             mx.concatenate([p[1] for p in projected], axis=2),
             mx.concatenate([p[2] for p in projected], axis=2),
@@ -116,6 +120,7 @@ def qwen2_wavefront_forward(model, tokens, cache):
                 scale=attn.scale, mask=None,
             )
             response = attn.o_proj(response.transpose(0, 2, 1, 3).reshape(1, 1, -1))
-            updated.append(post_attention(h, response))
+            intermediate = h + response
+            updated.append(intermediate + layer.mlp(layer.post_attention_layernorm(intermediate)))
         hidden = updated
     return _serial_head(model, inner, hidden)
