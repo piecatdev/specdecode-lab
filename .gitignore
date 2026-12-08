@@ -14,3 +14,5 @@ results/gpu-worker/
 .env.*
 *.pem
 *.key
+docs/interview-guide.md
+docs/git-setup.md
