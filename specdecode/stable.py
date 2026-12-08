@@ -9,6 +9,7 @@ per-token arithmetic shape; GPU parity and speed must still be measured.
 import mlx.core as mx
 from mlx_lm.models.cache import KVCache
 from mlx_lm.models.activations import swiglu
+from .metal_gemv import batched_serial_gemv
 
 
 def qwen2_stable_forward(model, tokens, cache):
@@ -109,6 +110,6 @@ def qwen2_wavefront_forward(model, tokens, cache):
         mlp = layer.mlp
         post_norm = [layer.post_attention_layernorm(h) for h in intermediates]
         gated = [swiglu(mlp.gate_proj(x), mlp.up_proj(x)) for x in post_norm]
-        down = mlp.down_proj(mx.concatenate(gated, axis=0))
+        down = batched_serial_gemv(mx.concatenate(gated, axis=0), mlp.down_proj.weight)
         hidden = [h + down[i:i+1] for i, h in enumerate(intermediates)]
     return _serial_head(model, inner, hidden)
