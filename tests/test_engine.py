@@ -89,3 +89,60 @@ def test_timer_waits_for_generation_stream(monkeypatch):
     monkeypatch.setattr(mx, 'synchronize', sync)
     run(Oracle(), [1,2,3], set(), 7, 'stock')
     assert sum(stream is generation_stream for stream in calls) == 2
+
+
+def test_rejection_executes_rollback_and_detects_failure(monkeypatch):
+    from specdecode import engine
+
+    monkeypatch.setattr(Lookup, 'propose', lambda self, limit: [99] * limit)
+    monkeypatch.setattr(engine, 'trim_prompt_cache', lambda cache, n: 0)
+    with pytest.raises(RuntimeError, match="roll back"):
+        run(Oracle(), [1, 2, 3], set(), 10, 'fixed8')
+
+
+def test_eos_is_pending_and_not_counted_as_an_accepted_proposal(monkeypatch):
+    monkeypatch.setattr(Lookup, "propose", lambda self, limit: [1, 2, 3][:limit])
+    result = run(Oracle(), [1, 2, 3], {2}, 12, "fixed8_shadow")
+    assert result["tokens"] == [6, 1, 2]
+    first, = result["trace"]
+    assert first["shadow_draft_tokens"] == [1]
+    assert first["emitted"] == first["accepted"] + 1 == 2
+
+
+def test_cache_audit_catches_signed_zero_and_nonfinite_values():
+    from types import SimpleNamespace
+    from specdecode.shadow import _active_cache_difference
+
+    def cache(v):
+        value = mx.array([[[[v]]]], dtype=mx.bfloat16)
+        return [SimpleNamespace(keys=value, values=value, offset=1)]
+
+    assert _active_cache_difference(cache(0.), cache(0.), 0)["exact"]
+    assert not _active_cache_difference(cache(0.), cache(-0.), 0)["exact"]
+    assert not _active_cache_difference(cache(0.), cache(float('nan')), 0)["exact"]
+
+
+@pytest.mark.parametrize("prompt", [[1, 2, 3], [0, 0, 0, 0], [1, 3, 5, 6, 8] * 108])
+@pytest.mark.parametrize("budget", [1, 2, 3, 17, 64])
+def test_reuse_with_oracle_target(monkeypatch, prompt, budget):
+    from specdecode import engine
+
+    def oracle_block(model, tokens, cache):
+        return model(mx.array([tokens]), cache=cache)
+
+    # Replace only the model-specific projection adapter and its shape guard.
+    monkeypatch.setattr(engine, "qwen2_tiled_forward", oracle_block)
+    monkeypatch.setitem(engine._FORWARDS, "reuse_tiled", oracle_block)
+    monkeypatch.setattr(engine, "tiled_limit", lambda model: 26)
+    for eos in (set(), {2, 10}):
+        reference = run(Oracle(), prompt, eos, budget, "stock")
+        direct = run(Oracle(), prompt, eos, budget, "reuse_tiled")
+        shadow = run(Oracle(), prompt, eos, budget, "reuse_tiled_shadow")
+        assert direct["tokens"] == shadow["tokens"] == reference["tokens"]
+        assert direct["stop"] == shadow["stop"] == reference["stop"]
+        for a, b in zip(direct["trace"], shadow["trace"], strict=True):
+            assert a["draft_tokens"] == b["shadow_draft_tokens"]
+            assert a["accepted"] == b["accepted"]
+            assert a["emitted"] == a["accepted"] + 1
+            assert a["output_start"] + a["drafted"] < budget
+            assert not eos.intersection(a["draft_tokens"])

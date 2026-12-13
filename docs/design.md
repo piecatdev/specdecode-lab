@@ -4,7 +4,9 @@
 
 This is a single-request latency experiment on an Apple M3 Pro with 36 GiB unified memory. The target is the original Apache-2.0 Qwen2.5-1.5B-Instruct checkpoint, pinned by commit and SHA-256. It is intentionally small enough for quick local iteration. This does not establish scaling to 7B/70B models or multi-user serving.
 
-The first proposer is prompt lookup, not a second neural network. It uses only already observed token sequences. Copying, extraction, and editing offer reusable sequences without a second model's memory traffic, prefill, tokenizer compatibility checks, or cache synchronization. Open-ended writing and reasoning are included as counterexamples. This is a scoped engineering choice, not evidence that lookup beats neural drafting generally.
+The original prompt lookup proposer uses only previously observed token sequences. Copying, extraction, and editing offer reusable sequences without a second model's memory traffic, prefill, tokenizer compatibility checks, or cache synchronization. Open-ended writing and reasoning are included as counterexamples. This is a scoped engineering choice, not evidence that lookup beats neural drafting generally.
+
+The current [tiled verifier](tiled-verifier.md) adds a separate proposal strategy that can reuse uncommitted predictions. Its extra hypotheses remain subject to target verification. The cost controller described below is preserved as an experimental control.
 
 ## What is original here
 
@@ -28,13 +30,13 @@ This policy cannot guarantee no slowdown: exploration costs time, observations a
 After prefill, the first generated token is returned but has not entered the KV cache. At each subsequent round:
 
 1. The cache represents the prompt and all committed output except the last token.
-2. Lookup proposes at most k tokens from observed history.
+2. The active policy proposes at most k tokens using the current request.
 3. The target receives `[last_committed_token] + proposals` in one causal forward pass.
 4. Logits at position i predict proposal i. Only the contiguous matching prefix is accepted.
 5. The first mismatching target prediction is committed, or a bonus prediction if all proposals match.
 6. The verifier has cached all proposals. Trim exactly `drafted - accepted` positions. The correction or bonus token remains uncached for the next round.
 
-The generation budget reserves one position for the correction/bonus token. EOS terminates within an accepted block and is included in stored token IDs and token counts. The request cache is discarded at termination; it is not exposed for reuse. The engine rejects caches that cannot be trimmed.
+The generation budget reserves one position for the correction/bonus token. The current engine stops a draft before any proposed EOS. The target can then emit EOS as its final prediction, included in the token IDs and counts. The engine discards the request cache at termination. The engine rejects caches that cannot be trimmed.
 
 In exact arithmetic, greedy verification preserves the target's greedy sequence by induction on the accepted prefix. **This is not a proof of bitwise equivalence on actual BF16 GPU kernels.** Different forward-pass shapes can change rounding, logits, argmax, and later cache contents. A later one-token fallback does not undo numerical differences already introduced into the cache.
 

@@ -1,0 +1,243 @@
+{
+  "dtype": "native",
+  "runs_per_mode": 7,
+  "max_tokens": 768,
+  "observed_parity_pass": true,
+  "shadow": {
+    "audited": 1225,
+    "positions": 2616,
+    "cache_failures": 0,
+    "decision_failures": 0
+  },
+  "stops": {
+    "eos": 6,
+    "length": 1
+  },
+  "methods": {
+    "stock": {
+      "parity": 7,
+      "seconds": 64.57552858290728,
+      "tokens_per_second": 40.68104524498386,
+      "median_ttft_ms": 101.07687499839813,
+      "peak_memory_bytes": 3381228244,
+      "rounds": 0,
+      "accepted": 0,
+      "drafted": 0,
+      "width8_median_ms": null
+    },
+    "reuse_tiled": {
+      "parity": 7,
+      "seconds": 33.35449579183478,
+      "tokens_per_second": 78.75999734473854,
+      "median_ttft_ms": 88.76258402597159,
+      "peak_memory_bytes": 3381226644,
+      "rounds": 1229,
+      "accepted": 1391,
+      "drafted": 4960,
+      "width8_median_ms": null,
+      "vs_stock": {
+        "ratio": 1.936036718585788,
+        "interval": [
+          1.2621526360738438,
+          3.170525435159103
+        ]
+      }
+    },
+    "reuse_tiled_shadow": {
+      "parity": 7,
+      "seconds": 102.54141899896786,
+      "tokens_per_second": 25.618916001410536,
+      "median_ttft_ms": 89.98625003732741,
+      "peak_memory_bytes": 3381226644,
+      "rounds": 1229,
+      "accepted": 1391,
+      "drafted": 4960,
+      "width8_median_ms": null
+    }
+  },
+  "candidate_vs_controls": {},
+  "stock_over_candidate_by_repeat": [
+    1.936036718585788
+  ],
+  "speedup_by_category": {
+    "code_edit": {
+      "reuse_tiled": 1.532690706302876
+    },
+    "copy": {
+      "reuse_tiled": 10.970426742271687
+    },
+    "open": {
+      "reuse_tiled": 1.0790476448531539
+    },
+    "reasoning": {
+      "reuse_tiled": 2.0887624636508173
+    }
+  },
+  "slower_than_stock": [],
+  "host_samples": 42,
+  "thermal_states": {
+    "0": 42
+  },
+  "ac_samples": 42,
+  "bootstrap": {
+    "paired_prompt_clusters": 20000,
+    "seed": 20261213
+  },
+  "prompts": {
+    "t2_boxes": {
+      "category": "reasoning",
+      "seconds": {
+        "stock": [
+          11.207460124976933
+        ],
+        "reuse_tiled": [
+          8.08564587496221
+        ],
+        "reuse_tiled_shadow": [
+          20.17728566704318
+        ]
+      },
+      "stock_token_sha256": [
+        "703eced6ecff9fb1ba0fd249a7c06fdd483c484a8254d25c082c6a87d56e7cf2"
+      ],
+      "token_counts": [
+        455
+      ]
+    },
+    "t2_compost": {
+      "category": "open",
+      "seconds": {
+        "stock": [
+          4.748129999963567
+        ],
+        "reuse_tiled": [
+          4.420447875047103
+        ],
+        "reuse_tiled_shadow": [
+          9.573660375084728
+        ]
+      },
+      "stock_token_sha256": [
+        "6de16b6da42a88fadeb01135522e3b4582f2d2caf7daea6fe05039997b5eab95"
+      ],
+      "token_counts": [
+        194
+      ]
+    },
+    "t2_design": {
+      "category": "open",
+      "seconds": {
+        "stock": [
+          5.718881999957375
+        ],
+        "reuse_tiled": [
+          5.279783666948788
+        ],
+        "reuse_tiled_shadow": [
+          11.544545167009346
+        ]
+      },
+      "stock_token_sha256": [
+        "0310ef55e47ad77c544ed8056afde6d7967a3dc9cd67d67c96a110318f454d5f"
+      ],
+      "token_counts": [
+        234
+      ]
+    },
+    "t2_ledger": {
+      "category": "copy",
+      "seconds": {
+        "stock": [
+          8.701721000019461
+        ],
+        "reuse_tiled": [
+          0.7931980409193784
+        ],
+        "reuse_tiled_shadow": [
+          9.764665000024252
+        ]
+      },
+      "stock_token_sha256": [
+        "1e29342b459911f07b0ebae0af0b07a41f73bb8f794dd64bfd79c0b29237c020"
+      ],
+      "token_counts": [
+        348
+      ]
+    },
+    "t2_order": {
+      "category": "reasoning",
+      "seconds": {
+        "stock": [
+          8.922606708016247
+        ],
+        "reuse_tiled": [
+          6.1525538340210915
+        ],
+        "reuse_tiled_shadow": [
+          15.843645165907219
+        ]
+      },
+      "stock_token_sha256": [
+        "8768a2f4c2e4eadf77c707e655631bb45557acb12b800db98b0466b0164ac7f7"
+      ],
+      "token_counts": [
+        365
+      ]
+    },
+    "t2_sql": {
+      "category": "code_edit",
+      "seconds": {
+        "stock": [
+          6.462217792053707
+        ],
+        "reuse_tiled": [
+          4.216256916988641
+        ],
+        "reuse_tiled_shadow": [
+          11.216723416000605
+        ]
+      },
+      "stock_token_sha256": [
+        "87d14bbabafa72bdf89947ff57531aeb6784a60b4444eaede91b43fc821047aa"
+      ],
+      "token_counts": [
+        263
+      ]
+    },
+    "t2_walk": {
+      "category": "reasoning",
+      "seconds": {
+        "stock": [
+          18.814510957919993
+        ],
+        "reuse_tiled": [
+          4.406609582947567
+        ],
+        "reuse_tiled_shadow": [
+          24.420894207898527
+        ]
+      },
+      "stock_token_sha256": [
+        "81b41b7e7e73af3645479152512dd2c952bf58422f1fc63eb18e4ad5c1943459"
+      ],
+      "token_counts": [
+        768
+      ]
+    }
+  },
+  "provenance": {
+    "device": "Apple M3 Pro",
+    "packages": {
+      "mlx": "0.32.5",
+      "mlx-metal": "0.32.5",
+      "mlx-lm": "0.32.2",
+      "numpy": "2.5.5",
+      "transformers": "5.26.0",
+      "huggingface-hub": "2.6.0"
+    },
+    "suite_sha256": "6dd531eff8673f15884661c8e96b5bc787838ef541e9970f3fe2d50f5b8dc97b",
+    "metadata_sha256": "0d3ad0cd48c17e53c53655df0b1b5c082c453fbccf4600437977b903503c35cd",
+    "raw_sha256": "512c4841fd5f08fc198a337fd964c7b3239cfc8ede92c0dcba246ee8cb879faf",
+    "lock_sha256": null
+  }
+}

@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 import mlx.core as mx
 from mlx_lm import load
 from specdecode.engine import run
+from specdecode.telemetry import snapshot
 
 
 def sha(path):
@@ -32,7 +33,13 @@ def main():
     p.add_argument('--modes', nargs='+', default=['stock','plain','fixed2','fixed4','fixed8','adaptive'])
     p.add_argument('--seed', type=int, default=20261205)
     p.add_argument('--dtype', choices=['native','float32'], default='native')
+    p.add_argument('--balanced', action='store_true',
+                   help='Rotate a randomized per-prompt order over repeats and record host state')
     args = p.parse_args()
+    if len(set(args.modes)) != len(args.modes):
+        p.error('modes must be unique')
+    if args.dtype != 'native' and any(m.startswith('fixed8_wavefront') for m in args.modes):
+        p.error('fixed8_wavefront requires native BF16')
     if args.repeats < 1 or args.max_tokens < 1:
         p.error('repeats and max-tokens must be positive')
     if 'stock' not in args.modes:
@@ -53,6 +60,8 @@ def main():
     rows = [r for r in rows if args.split == 'all' or r['split'] == args.split]
     if not rows:
         p.error('empty split')
+    if len({r['id'] for r in rows}) != len(rows):
+        p.error('duplicate prompt IDs')
     prompts = {r['id']: tokenizer.apply_chat_template([{'role':'user','content':r['prompt']}], tokenize=True, add_generation_prompt=True) for r in rows}
     eos = set(tokenizer.eos_token_ids)
     source_files = sorted(list((ROOT/'specdecode').glob('*.py')) + list((ROOT/'scripts').glob('*.py')))
@@ -66,6 +75,9 @@ def main():
                 'timestamp_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),
                 'thermal_control':'No enforced thermal isolation; randomized paired order; warm runs',
                 'dtype':args.dtype, 'sampling':'greedy; batch=1; original weight values; no prefix reuse'}
+    metadata['balanced'] = args.balanced
+    if args.balanced:
+        metadata['thermal_control'] = 'Rotating paired order with host snapshots. No timing exclusions.'
     (args.output/'metadata.json').write_text(json.dumps(metadata,indent=2)+'\n')
     for source in source_files + [ROOT/'requirements.lock', ROOT/'model.lock.json', args.suite.resolve()]:
         dest = args.output/'source'/source.relative_to(ROOT)
@@ -78,15 +90,28 @@ def main():
     rng = random.Random(args.seed)
     jobs = [(rep,row) for rep in range(args.repeats) for row in rows]
     rng.shuffle(jobs)
+    orders = {}
+    if args.balanced:
+        for row in rows:
+            orders[row['id']] = rng.sample(args.modes, len(args.modes))
     failures = 0
     with (args.output/'raw.jsonl').open('w', buffering=1) as f:
         for rep,row in jobs:
-            modes = args.modes.copy()
-            rng.shuffle(modes)
+            if args.balanced:
+                base = orders[row['id']]
+                pos = rep % len(base)
+                modes = base[pos:] + base[:pos]
+            else:
+                modes = args.modes.copy()
+                rng.shuffle(modes)
             batch = {}
             for order,mode in enumerate(modes):
+                if args.balanced:
+                    before = snapshot()
                 mx.clear_cache()
                 r = run(model,prompts[row['id']],eos,args.max_tokens,mode)
+                if args.balanced:
+                    r.update(host_before=before, host_after=snapshot())
                 r.update(id=row['id'], category=row['category'], repeat=rep, mode=mode, order=order, prompt_length=len(prompts[row['id']]))
                 r['text'] = tokenizer.decode(r['tokens'])
                 batch[mode] = r

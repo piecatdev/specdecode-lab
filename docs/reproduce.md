@@ -17,7 +17,11 @@ The first download requires network access. The model lock fixes the Hub commit 
 
 In a restricted agent sandbox, Metal and model downloads may require permission to execute outside the sandbox. A normal local terminal does not have that agent restriction. An unavailable GPU is an execution error, not a reason to report CPU timings as GPU results.
 
-## Run the evaluation
+## Tiled verifier
+
+See the [tiled verifier instructions](tiled-verifier.md) for a single request, optional full-checkpoint tests and the frozen BF16 and FP32 experiments with cache audits. Use a separate output directory for each precision.
+
+## Run the original evaluation
 
 Use fresh output directories: the runner refuses to overwrite an existing raw run.
 

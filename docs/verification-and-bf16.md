@@ -1,6 +1,6 @@
-# Next experiment: verifier economics and BF16 numerical parity
+# Verifier economics and BF16 numerical parity
 
-This work follows the frozen V2 evaluation. It changes `specdecode/engine.py` and therefore **does not retroactively change any V1/V2 result**. The V2 evaluation selection lock deliberately rejects the new engine hash. Reproduce historical V2 with its captured `results/v2/evaluation/source/` snapshot; make a fresh development selection and independent evaluation set for any new performance claim.
+This historical roadmap follows the frozen V2 evaluation. The [tiled verifier](tiled-verifier.md) implements the later projection and attention changes and has its own independent test protocol. The earlier measurements remain tied to the historical engine. The V2 evaluation selection lock deliberately rejects the new engine hash. Reproduce historical V2 with its captured `results/v2/evaluation/source/` snapshot; make a fresh development selection and independent evaluation set for any new performance claim.
 
 ## Final objective
 

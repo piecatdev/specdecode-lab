@@ -24,6 +24,7 @@ MODES = frozenset((
     "fixed8_shadow", "fixed8_stable", "fixed8_stable_shadow",
     "fixed8_projected", "fixed8_projected_shadow",
     "fixed8_wavefront", "fixed8_wavefront_shadow",
+    "fixed8_tiled", "fixed8_tiled_shadow", "reuse_tiled", "reuse_tiled_shadow",
 ))
 REQUIRED = frozenset(("stock", "plain", "fixed8", "fixed8_shadow"))
 

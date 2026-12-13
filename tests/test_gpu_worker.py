@@ -22,3 +22,10 @@ def test_rejects_unsafe_or_unbounded_jobs(change):
     candidate = job() | change
     with pytest.raises(ValueError):
         validate(candidate)
+
+
+def test_worker_allows_paired_tiled_candidates():
+    candidate = job()
+    candidate["modes"].extend(["fixed8_tiled", "fixed8_tiled_shadow",
+                               "reuse_tiled", "reuse_tiled_shadow"])
+    assert validate(candidate) == candidate

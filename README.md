@@ -1,5 +1,26 @@
 # SpecDecode Lab
 
+### Greedy speculative decoding on Apple Silicon
+
+The `reuse_tiled` verifier combines prompt lookup, reverified predictions from discarded branches and a Metal kernel that shares weight reads. On the M3 Pro it reduced full-request time by **40.6% in native BF16** and **42.8% in FP32** across 24 new prompts with Qwen2.5-1.5B-Instruct. The reference is stock MLX-LM in the same precision.
+
+| Precision | Stock tokens/s | Tiled reuse tokens/s | Speed ratio [95% interval] | Matching sequences | K/V differences / audited blocks |
+|---|---:|---:|---:|---:|---:|
+| Native BF16 | 36.48 | **61.43** | **1.684× [1.427, 2.094]** | 72/72 | 0/4,665 |
+| FP32 | 19.17 | **33.49** | **1.747× [1.484, 2.163]** | 48/48 | 0/3,038 |
+
+Warm, batch-one, greedy requests on one device. In BF16, copying improved by 7.990×, reasoning by 1.420× and open writing by 1.102×. Excluding copying gives 1.499× overall. The intervals resample prompt IDs. At 192 output tokens, 21 BF16 and 12 FP32 runs stopped at the cap, so those comparisons cover the observed prefix. [Results and controls](results/tiled-02/README.md) · [Metal implementation and reproduction](docs/tiled-verifier.md) · [Frozen protocol](benchmarks/tiled-02.lock.json).
+
+With the [pinned environment and model](docs/reproduce.md) installed locally, run a checked generation with
+
+```bash
+.venv/bin/python scripts/decode.py --check "Explain why leaves change color in autumn."
+```
+
+Omit `--check` to skip the second, stock generation. For warm measurements keep the model loaded and use the paired runner. The first call may include Metal compilation.
+
+## Historical V2 study
+
 ### When does prompt-lookup speculative decoding actually pay off?
 
 An empirical ML systems study on Apple Silicon · Qwen2.5-1.5B-Instruct · MLX-LM · greedy decoding
@@ -57,9 +78,9 @@ The controller verifies **10,627 proposed tokens**, versus **12,510** for fixed-
 
 ## Correctness boundary and limitations
 
-**Final engineering goal.** Build a native-BF16 parallel verifier with the same observed tokens **and committed cache state** as serial stock, plus a measured end-to-end speedup against native BF16 stock. [The BF16 implementation roadmap](docs/verification-and-bf16.md) begins with paired width profiling, aligned greedy normalization, and a serial shadow reference that exposes the first numerical disagreement. The archived V2 performance and parity numbers above belong to their captured **earlier engine**; the newer exploratory BF16 runs are described separately below. Its frozen evaluation selection lock rejects the changed engine hash as intended.
+**Original engineering goal.** Build a native-BF16 parallel verifier with the same observed tokens **and committed cache state** as serial stock, plus a measured end-to-end speedup against native BF16 stock. [The BF16 implementation roadmap](docs/verification-and-bf16.md) begins with paired width profiling, aligned greedy normalization, and a serial shadow reference that exposes the first numerical disagreement. The archived V2 performance and parity numbers above belong to their captured **earlier engine**; the newer exploratory BF16 runs are described separately below. Its frozen evaluation selection lock rejects the changed engine hash as intended.
 
-The shadow trace now records the actual proposals, and the Qwen2 layer tracer can replay the earliest live BF16 cache or token-decision divergence from a paired benchmark. This gives a concrete failing case for a numerical fix. Broad native-BF16 parallel parity and an end-to-end speedup remain unproven; the shadow path executes serial verification and is an investigative control.
+The development history below predates the [tiled verifier results](results/tiled-02/README.md). The shadow trace records the actual proposals, and the Qwen2 layer tracer can replay the earliest live BF16 cache or token-decision divergence from a paired benchmark. This gives a concrete failing case for a numerical fix. Broad native-BF16 parallel parity and an end-to-end speedup remain unproven; the shadow path executes serial verification and is an investigative control.
 
 A [new local BF16 counterexample](docs/bf16-live-probe.md) identifies drift beginning at the first Qwen2 layer, before any immediate token-decision disagreement. The experimental `fixed8_stable` mode schedules one-token-shaped computations across each layer; its paired `fixed8_stable_shadow` mode checks both predictions and committed cache.
 
@@ -122,6 +143,9 @@ The figures use dot ranges and direct labels inspired by [Machine Learning Plus'
 | Path | Role |
 |---|---|
 | [`specdecode/`](specdecode/) | Lookup policy, verifier, cache rollback, telemetry |
+| [`scripts/decode.py`](scripts/decode.py) | Local single-request generation with optional stock check |
+| [`scripts/benchmark.py`](scripts/benchmark.py) | Paired BF16 or FP32 benchmark with optional rotating order |
+| [`scripts/report_tiled.py`](scripts/report_tiled.py) | Tiled timing, parity and proposal-schedule audit |
 | [`scripts/benchmark_v2.py`](scripts/benchmark_v2.py) | Paired, host-aware V2 runner |
 | [`scripts/report_v2.py`](scripts/report_v2.py) | Summary statistics and bootstrap intervals |
 | [`scripts/plot_v2.py`](scripts/plot_v2.py) | Rebuild publication figures from results |

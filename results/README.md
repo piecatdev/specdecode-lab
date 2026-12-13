@@ -2,6 +2,10 @@
 
 ## Current experiment
 
+- [Tiled verifier](tiled-02/README.md) with a frozen 24-prompt suite, paired timings and a serial committed-cache audit. [Reproduction guide](../docs/tiled-verifier.md).
+
+## Earlier V2 experiments
+
 - [Observed verification costs](analysis-v2/verification-costs.md): descriptive analysis of archived V2 rounds by actual proposal width; [controlled profiler and BF16 diagnostic](../docs/verification-and-bf16.md) require a new GPU run.
 - [V2 evaluation](v2/evaluation/summary.md): 240 generations, twelve public-data-derived prompts, five repeats, four frozen methods.
 - [V2 development](v2/development/summary.md): 96 generations used for selecting the fixed length and cost-policy configuration.

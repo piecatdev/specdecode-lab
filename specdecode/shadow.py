@@ -6,6 +6,7 @@ correctness/cost control, not an accelerated decoding mode.
 """
 
 import copy
+import math
 import time
 
 import mlx.core as mx
@@ -19,20 +20,28 @@ def _active_cache_difference(serial_cache, block_cache, start):
     """Compare newly committed K/V positions, excluding allocated unused tails."""
     if start is None:
         return None
-    maximum = 0.0
+    differences, matches = [], []
     for serial, block in zip(serial_cache, block_cache, strict=True):
         if not all(hasattr(c, name) for c in (serial, block) for name in ("keys", "values", "offset")):
             return None
-        if serial.offset != block.offset:
+        if serial.offset != block.offset or serial.offset <= start:
             return {"exact": False, "max_abs": None, "offset_mismatch": True}
         for name in ("keys", "values"):
             a = getattr(serial, name)[..., start:serial.offset, :]
             b = getattr(block, name)[..., start:block.offset, :]
-            if a.shape != b.shape:
+            if a.shape != b.shape or a.dtype != b.dtype:
                 return {"exact": False, "max_abs": None, "offset_mismatch": True}
-            delta = float(mx.max(mx.abs(a.astype(mx.float32) - b.astype(mx.float32))).item())
-            maximum = max(maximum, delta)
-    return {"exact": maximum == 0.0, "max_abs": maximum, "offset_mismatch": False}
+            matches.append(mx.array_equal(a.view(mx.uint8), b.view(mx.uint8)))
+            differences.append(mx.max(mx.abs(a.astype(mx.float32) - b.astype(mx.float32))))
+    # One GPU synchronization for every layer's K/V. A numerical max alone
+    # misses signed zero and Python max(0.0, NaN) can mask invalid values.
+    exact = mx.all(mx.stack(matches))
+    maximum = mx.max(mx.stack(differences))
+    mx.eval(exact, maximum)
+    delta = maximum.item()
+    finite = math.isfinite(delta)
+    return {"exact": finite and bool(exact.item()), "max_abs": delta if finite else None,
+            "offset_mismatch": False}
 
 
 def verify_with_serial_shadow(model, cache, pending, draft, block_forward=None):
@@ -83,6 +92,7 @@ def verify_with_serial_shadow(model, cache, pending, draft, block_forward=None):
     return {
         "accepted": accepted, "emitted": emitted,
         "block_accepted": block_accepted,
+        "block_predictions": block_predictions,
         "first_decision_difference": first_decision_difference,
         "cache_difference": cache_difference,
         "block_seconds": block_seconds,

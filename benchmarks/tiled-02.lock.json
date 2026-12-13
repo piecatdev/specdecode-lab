@@ -1,0 +1,93 @@
+{
+  "protocol": "Tiled Qwen2.5 verification, frozen before the first run on these 24 author-written requests. No outcome-based exclusions or retuning.",
+  "suite": "benchmarks/tiled-02.jsonl",
+  "suite_sha256": "3c9135b86300a7ed67c2bd50b28214aec6ce368cbe18898cc0acafc42cb29005",
+  "ids": [
+    "t2_harbor",
+    "t2_ledger",
+    "t2_verse",
+    "t2_train",
+    "t2_catalog",
+    "t2_archive",
+    "t2_units",
+    "t2_js",
+    "t2_sql",
+    "t2_boxes",
+    "t2_order",
+    "t2_walk",
+    "t2_quiet",
+    "t2_compost",
+    "t2_design",
+    "t2_fr",
+    "t2_it",
+    "t2_en",
+    "t2_notes",
+    "t2_garden",
+    "t2_memo",
+    "t2_after",
+    "t2_before",
+    "t2_quote"
+  ],
+  "sources": {
+    "scripts/benchmark.py": "374ee0422aa9b7246bd091d6875522b986df619116e249a459346beb0e9965bb",
+    "scripts/report_tiled.py": "afcbb04b2bf861e418682f3bc2fd2504c9fcc64074929663832edd34f9d4768c",
+    "scripts/verify_artifacts.py": "9007ceed1205e185a74d6bff3b9f6632141ffc4ec3557016adb2619bb251150e",
+    "specdecode/__init__.py": "a830711b7c567a680d76cea0b6fa3be5aad9c79ed5d9bf8c995ab0e22f504d93",
+    "specdecode/cases.py": "fa0f1b6d964bf05864985959d03734dc7ac7280c7390703c3db773e27504b137",
+    "specdecode/engine.py": "16f201c6231adb77a395759d3ec46061d83727195da9d8c95bf2fbb8d5ea3597",
+    "specdecode/metal_gemv.py": "1464c119c347928b2c6c4c46969f6c1a7eb25fd0704d9640fd7ab8db62da69d4",
+    "specdecode/numerical.py": "5e017f1f8de47760c8bf126d64956d1a831c7c25901bbadc376e169e6c0b0181",
+    "specdecode/phase_checks.py": "583ee8437d80cdbd07b86b1b296b75e2bf57a014d1924fba8a56d7364ee0bb05",
+    "specdecode/policy.py": "068f3f32c75a965985eeaa6b217730b8314855557067db9f65ce1d67f70aa655",
+    "specdecode/reuse.py": "2402bc47bb16cfb2f101334f96e6085da8df815e391bcb3dc8e3e08a22a4d457",
+    "specdecode/shadow.py": "62051eb43cd645441c4b79da79c9c2ec9c8e1f6aa584a7b7eb2404ead7b79957",
+    "specdecode/stable.py": "a2cea7fbf62bf845344183be7d501fdf6087541daeceb8c255be56a798a4dcf4",
+    "specdecode/telemetry.py": "8594893179cd1163ceb4a8f567c2e726e1f24ac47b0bbacf780ca4610b51bd67",
+    "specdecode/tiled.py": "e7be44a96a0bdfce8afb43f3ef6cd16006fa75faeaa28e87869278470696c461"
+  },
+  "model": {
+    "repo": "Qwen/Qwen2.5-1.5B-Instruct",
+    "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "files_sha256": {
+      "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+      "README.md": "2e1bcd8bd964728a820be709fa0f7b9dd54817a94fd2254c535df70c5e67fada",
+      "config.json": "98d2ff8cc47488d08a2b0b3acf4eb99ef210779b42bd48605f6b8e36acdbf670",
+      "generation_config.json": "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6",
+      "merges.txt": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+      "model.safetensors": "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee",
+      "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+    }
+  },
+  "runs": {
+    "native": {
+      "repeats": 3,
+      "seed": 20261205,
+      "balanced": true,
+      "max_tokens": 192,
+      "modes": [
+        "stock",
+        "fixed8_wavefront",
+        "fixed8_tiled",
+        "reuse_tiled",
+        "reuse_tiled_shadow"
+      ]
+    },
+    "float32": {
+      "repeats": 2,
+      "seed": 20261205,
+      "balanced": true,
+      "max_tokens": 192,
+      "modes": [
+        "stock",
+        "fixed8",
+        "fixed8_tiled",
+        "reuse_tiled",
+        "reuse_tiled_shadow"
+      ]
+    }
+  },
+  "primary": "Native BF16. Require all observed reuse_tiled and serial shadow sequences to match paired stock. Require identical proposals, offsets and accepted lengths, no missing audit of a proposed block, no decision or committed K/V differences. Sum of stock full-request times divided by sum of reuse_tiled times across all prompts and repeats must exceed one for a measured gain.",
+  "secondary": "FP32 evaluated separately against FP32 stock. Compare with fixed8_tiled and earlier same-precision controls. Report by category, repeat, EOS or length, and any prompt regressions. Percentile 95% intervals resample paired prompt IDs, all their repeats together, 20000 draws with seed 20261213. Controls are timing and token comparisons only. No universal equivalence claim."
+}
